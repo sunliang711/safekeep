@@ -1,6 +1,6 @@
 import { useReadOnly } from '../contexts/PermissionContext'
 import React, { useEffect, useState } from 'react'
-import { CheckCircle2, Copy, Link2, Loader2, Plus, Trash2, Upload, Wifi, XCircle } from 'lucide-react'
+import { Box, CheckCircle2, ChevronRight, Cloud, Copy, Database, Link2, Loader2, Pencil, Plus, Trash2, Upload, Wifi, XCircle } from 'lucide-react'
 import { EmptyState, LoadingState } from '../components/Feedback'
 import { Modal } from '../components/Modal'
 import { useConfirm } from '../components/ConfirmDialog'
@@ -328,9 +328,12 @@ export const UpstreamsPage: React.FC = () => {
     setModalOpen(true)
   }
 
+  const providerNames = { s3: 'S3', r2: 'Cloudflare R2', gcs: 'Google Cloud Storage', dropbox: 'Dropbox' }
+  const providerIcons = { s3: Database, r2: Cloud, gcs: Cloud, dropbox: Box }
+
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">{t('upstreams.title')}</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">{t('upstreams.subtitle')}</p>
@@ -387,185 +390,38 @@ export const UpstreamsPage: React.FC = () => {
             </div>
           )}
           {items.map((u) => (
-            <div key={u.id} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 space-y-3">
-              <div className="flex items-start justify-between">
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-semibold text-slate-900 dark:text-slate-100">{u.name}</span>
-                    <span className="text-xs px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono">
-                      {u.type === 'gcs' ? 'GCS' : u.type === 'r2' ? 'R2' : u.type.toUpperCase()}
-                    </span>
-                    <StatusBadge value={u.enabled ? 'enabled' : 'disabled'} label={u.enabled ? t('common.enable') : t('common.disable')} />
+            <article key={u.id} className="min-w-0 flex flex-col gap-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5">
+              <header className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0 flex items-center gap-3">
+                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${u.type === 'r2' ? 'bg-orange-50 dark:bg-orange-500/15 text-orange-700 dark:text-orange-300' : 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300'}`}>
+                    {React.createElement(providerIcons[u.type], { className: 'w-5 h-5', 'aria-hidden': true })}
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="font-semibold text-slate-900 dark:text-slate-100 break-words">{u.name}</h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">{providerNames[u.type]}</p>
                   </div>
-                  <div className="text-xs text-slate-400 mt-1 font-mono">ID: {u.id}</div>
                 </div>
-                <StatusBadge value={u.last_test_status} />
-              </div>
+                <StatusBadge value={u.enabled ? u.last_test_status : 'disabled'} />
+              </header>
 
-              <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1 bg-slate-50 dark:bg-slate-800/60 rounded-lg p-3">
-                {u.type === 's3' ? (
-                  <>
-                    <div>Bucket: <span className="font-mono">{u.config.bucket}</span> ({u.config.region || 'us-east-1'})</div>
-                    {u.config.endpoint && <div>Endpoint: <span className="font-mono">{u.config.endpoint}</span></div>}
-                    {u.config.base_prefix && <div>{t('upstreams.prefix')}: <span className="font-mono">{u.config.base_prefix}</span></div>}
-                  </>
-                ) : u.type === 'r2' ? (
-                  <>
-                    <div>Bucket: <span className="font-mono">{u.config.bucket}</span> ({u.config.region || 'auto'})</div>
-                    {u.config.account_id && <div>Account ID: <span className="font-mono">{u.config.account_id}</span>{u.config.jurisdiction ? ` (${u.config.jurisdiction.toUpperCase()})` : ''}</div>}
-                    {(u.config.resolved_endpoint || u.config.endpoint) && (
-                      <div>Endpoint: <span className="font-mono break-all">{u.config.resolved_endpoint || u.config.endpoint}</span></div>
-                    )}
-                    {u.config.base_prefix && <div>{t('upstreams.prefix')}: <span className="font-mono">{u.config.base_prefix}</span></div>}
-                  </>
-                ) : u.type === 'gcs' ? (
-                  <>
-                    <div>Bucket: <span className="font-mono">{u.config.bucket}</span></div>
-                    {u.config.project_id && <div>Project ID: <span className="font-mono">{u.config.project_id}</span></div>}
-                    {u.config.client_email && <div>Service Account: <span className="font-mono break-all">{u.config.client_email}</span></div>}
-                    {u.config.storage_class && <div>Storage Class: <span className="font-mono">{u.config.storage_class}</span></div>}
-                    {u.config.base_prefix && <div>{t('upstreams.prefix')}: <span className="font-mono">{u.config.base_prefix}</span></div>}
-                  </>
-                ) : (
-                  <>
-                    <div>
-                      {t('upstreams.authStatus')}:{' '}
-                      {u.config.authorized ? (
-                        <span className="text-emerald-700 dark:text-emerald-400 font-medium">
-                          {t('upstreams.authorized', { email: u.config.account_email || t('upstreams.connected') })}
-                        </span>
-                      ) : (
-                        <span className="text-amber-700 dark:text-amber-400">{t('upstreams.unauthorized')}</span>
-                      )}
-                    </div>
-                    <div>{t('upstreams.rootPath')}: <span className="font-mono">{u.config.root_path || '/'}</span></div>
-                    {!u.config.authorized ? (
-                      (() => {
-                        const port = window.location.port || (window.location.protocol === 'https:' ? '443' : '80')
-                        const host = window.location.hostname
-                        const isLocal = host === 'localhost' || host === '127.0.0.1'
-                        const isNonLocalHTTP = window.location.protocol === 'http:' && !isLocal
-                        const targetHost = isLocal ? t('upstreams.sshPlaceholderHost') : host
-                        const sshCmd = `ssh -N -L ${port}:127.0.0.1:${port} ${t('upstreams.sshPlaceholderUser')}@${targetHost}`
-                        const localhostCallback = `http://localhost:${port}/admin/api/v1/oauth/dropbox/callback`
-                        const currentCallback = `${window.location.origin}/admin/api/v1/oauth/dropbox/callback`
-                        const copyTargetCallback = isNonLocalHTTP ? localhostCallback : currentCallback
-
-                        return (
-                          <div className="mt-1.5 p-2.5 rounded-lg bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-amber-900 dark:text-amber-200 space-y-2">
-                            <div className="font-medium">{t('upstreams.dropboxSetupTitle')}</div>
-                            <div className="text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">
-                              {t('upstreams.dropboxSetupDesc1')}
-                              <b>Redirect URIs</b>
-                              {t('upstreams.dropboxSetupDesc2')}
-                              <code className="font-mono">https://</code>
-                              {t('upstreams.dropboxSetupDesc3')}
-                              <code className="font-mono">http://localhost</code>
-                              {t('upstreams.dropboxSetupDesc4')}
-                              <b>{t('upstreams.dropboxSetupDesc5')}</b>.
-                            </div>
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <code className="font-mono bg-white dark:bg-slate-900 px-1.5 py-0.5 rounded border border-amber-200 dark:border-amber-500/30 text-[11px] break-all">
-                                {copyTargetCallback}
-                              </code>
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  try {
-                                    await copyText(copyTargetCallback)
-                                    toast.success(t('upstreams.copiedCallbackToast'))
-                                  } catch (e: any) {
-                                    toast.error(e.message || t('common.copyFailed'))
-                                  }
-                                }}
-                                className="text-amber-800 dark:text-amber-200 hover:text-amber-950 dark:hover:text-white inline-flex items-center gap-0.5 font-medium"
-                                title={t('upstreams.copyCallbackTitle')}
-                              >
-                                <Copy className="w-3 h-3" /> {t('common.copy')}
-                              </button>
-                            </div>
-                            <div className="pt-1.5 border-t border-amber-200/80 dark:border-amber-500/20 text-[11px] text-amber-900 dark:text-amber-200 space-y-1">
-                              <div className="font-medium">
-                                {isNonLocalHTTP ? t('upstreams.sshTitleNonLocal') : t('upstreams.sshTitleDefault')}
-                              </div>
-                              <div className="text-amber-800 dark:text-amber-300">
-                                {t('upstreams.sshStep1a')}
-                                <code className="font-mono">localhost:{port}</code>
-                                {t('upstreams.sshStep1b')}
-                              </div>
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <code className="font-mono bg-white dark:bg-slate-900 px-1.5 py-0.5 rounded border border-amber-200 dark:border-amber-500/30 text-[11px] break-all">
-                                  {sshCmd}
-                                </code>
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    try {
-                                      await copyText(sshCmd)
-                                      toast.success(t('upstreams.copiedSshToast'))
-                                    } catch (e: any) {
-                                      toast.error(e.message || t('common.copyFailed'))
-                                    }
-                                  }}
-                                  className="text-amber-800 dark:text-amber-200 hover:text-amber-950 dark:hover:text-white inline-flex items-center gap-0.5 font-medium"
-                                  title={t('upstreams.copySshTitle')}
-                                >
-                                  <Copy className="w-3 h-3" /> {t('upstreams.copySshBtn')}
-                                </button>
-                              </div>
-                              <div className="text-amber-800 dark:text-amber-300">
-                                {t('upstreams.sshStep2a')}
-                                <code className="font-mono">http://localhost:{port}</code>
-                                {t('upstreams.sshStep2b')}
-                              </div>
-                            </div>
-                          </div>
-                        )
-                      })()
-                    ) : (
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span>{t('upstreams.oauthCallbackLabel')}</span>
-                        <code className="font-mono bg-white dark:bg-slate-900 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 text-[11px] break-all">
-                          {`${window.location.origin}/admin/api/v1/oauth/dropbox/callback`}
-                        </code>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            try {
-                              await copyText(`${window.location.origin}/admin/api/v1/oauth/dropbox/callback`)
-                              toast.success(t('upstreams.copiedRedirectToast'))
-                            } catch (e: any) {
-                              toast.error(e.message || t('common.copyFailed'))
-                            }
-                          }}
-                          className="text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 inline-flex items-center gap-0.5"
-                          title={t('upstreams.copyCallbackTitle')}
-                        >
-                          <Copy className="w-3 h-3" />
-                        </button>
-                      </div>
-                    )}
-                  </>
-                )}
-                <div>
-                  {t('upstreams.networkProxy')}:{' '}
-                  {u.proxy_enabled ? (
-                    <span className="font-mono text-indigo-700 dark:text-indigo-400">
-                      {u.proxy_name && `${u.proxy_name} · `}{u.proxy_type.toUpperCase()}://{u.proxy_host}:{u.proxy_port}
-                    </span>
-                  ) : (
-                    t('upstreams.directNoProxy')
-                  )}
+              <dl className="grid grid-cols-2 gap-2 text-xs">
+                <div className="min-w-0 rounded-lg bg-slate-50 dark:bg-slate-800/60 px-3 py-2">
+                  <dt className="text-slate-500 dark:text-slate-400">{u.type === 'dropbox' ? t('upstreams.rootPath') : 'Bucket'}</dt>
+                  <dd className="mt-1 font-mono break-all">{u.type === 'dropbox' ? u.config.root_path || '/' : u.config.bucket}</dd>
                 </div>
-                {u.last_test_error && <div className="text-rose-600 dark:text-rose-400 break-all">{t('upstreams.lastError')}: {u.last_test_error}</div>}
-              </div>
+                <div className="min-w-0 rounded-lg bg-slate-50 dark:bg-slate-800/60 px-3 py-2">
+                  <dt className="text-slate-500 dark:text-slate-400">{t('upstreams.networkProxy')}</dt>
+                  <dd className="mt-1 break-words">{u.proxy_enabled ? u.proxy_name || u.proxy_type.toUpperCase() : t('common.direct')}</dd>
+                </div>
+              </dl>
+              {u.last_test_error && <p className="text-xs text-rose-600 dark:text-rose-400 break-all">{t('upstreams.lastError')}: {u.last_test_error}</p>}
 
-              <div className="flex flex-wrap items-center gap-2 pt-1">
+              <div className="mt-auto flex flex-wrap items-center gap-2">
                 <button disabled={readOnly}
                   onClick={() => openEdit(u)}
-                  className="px-3 py-1.5 text-xs bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg text-slate-700 dark:text-slate-200 font-medium"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-45"
                 >
-                  {t('upstreams.editConfig')}
+                  <Pencil className="w-3.5 h-3.5" aria-hidden="true" /> {t('upstreams.editConfig')}
                 </button>
                 <button
                   onClick={() => handleTest(u.id)}
@@ -588,18 +444,182 @@ export const UpstreamsPage: React.FC = () => {
                   onClick={() => handleDelete(u)}
                   className="ml-auto p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg"
                   title={t('common.delete')}
+                  aria-label={t('common.delete')}
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
-            </div>
+
+              <details className="group text-xs text-slate-600 dark:text-slate-300">
+                <summary className="flex w-fit cursor-pointer list-none items-center gap-1 py-1 text-slate-500 dark:text-slate-400 hover:text-indigo-700 dark:hover:text-indigo-300">
+                  <ChevronRight className="w-3.5 h-3.5 group-open:rotate-90" aria-hidden="true" /> {t('upstreams.configDetails')}
+                </summary>
+                <div className="mt-2 space-y-1 border-t border-slate-200 dark:border-slate-800 pt-2 [overflow-wrap:anywhere]">
+                  <div className="break-all">ID: <span className="font-mono">{u.id}</span></div>
+                  <div>{t('upstreams.fieldEnabled')}: {t(u.enabled ? 'status.enabled' : 'status.disabled')}</div>
+                  {!u.enabled && <div><StatusBadge value={u.last_test_status} /></div>}
+                  {u.type === 's3' ? (
+                    <>
+                      <div>Region: <span className="font-mono">{u.config.region || 'us-east-1'}</span></div>
+                      {u.config.endpoint && <div>Endpoint: <span className="font-mono">{u.config.endpoint}</span></div>}
+                      {u.config.base_prefix && <div>{t('upstreams.prefix')}: <span className="font-mono">{u.config.base_prefix}</span></div>}
+                    </>
+                  ) : u.type === 'r2' ? (
+                    <>
+                      <div>Region: <span className="font-mono">{u.config.region || 'auto'}</span></div>
+                      {u.config.account_id && <div>Account ID: <span className="font-mono">{u.config.account_id}</span>{u.config.jurisdiction ? ` (${u.config.jurisdiction.toUpperCase()})` : ''}</div>}
+                      {(u.config.resolved_endpoint || u.config.endpoint) && (
+                        <div>Endpoint: <span className="font-mono break-all">{u.config.resolved_endpoint || u.config.endpoint}</span></div>
+                      )}
+                      {u.config.base_prefix && <div>{t('upstreams.prefix')}: <span className="font-mono">{u.config.base_prefix}</span></div>}
+                    </>
+                  ) : u.type === 'gcs' ? (
+                    <>
+                      {u.config.project_id && <div>Project ID: <span className="font-mono">{u.config.project_id}</span></div>}
+                      {u.config.client_email && <div>Service Account: <span className="font-mono break-all">{u.config.client_email}</span></div>}
+                      {u.config.storage_class && <div>Storage Class: <span className="font-mono">{u.config.storage_class}</span></div>}
+                      {u.config.base_prefix && <div>{t('upstreams.prefix')}: <span className="font-mono">{u.config.base_prefix}</span></div>}
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        {t('upstreams.authStatus')}:{' '}
+                        {u.config.authorized ? (
+                          <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+                            {t('upstreams.authorized', { email: u.config.account_email || t('upstreams.connected') })}
+                          </span>
+                        ) : (
+                          <span className="text-amber-700 dark:text-amber-400">{t('upstreams.unauthorized')}</span>
+                        )}
+                      </div>
+                      {!u.config.authorized ? (
+                        (() => {
+                          const port = window.location.port || (window.location.protocol === 'https:' ? '443' : '80')
+                          const host = window.location.hostname
+                          const isLocal = host === 'localhost' || host === '127.0.0.1'
+                          const isNonLocalHTTP = window.location.protocol === 'http:' && !isLocal
+                          const targetHost = isLocal ? t('upstreams.sshPlaceholderHost') : host
+                          const sshCmd = `ssh -N -L ${port}:127.0.0.1:${port} ${t('upstreams.sshPlaceholderUser')}@${targetHost}`
+                          const localhostCallback = `http://localhost:${port}/admin/api/v1/oauth/dropbox/callback`
+                          const currentCallback = `${window.location.origin}/admin/api/v1/oauth/dropbox/callback`
+                          const copyTargetCallback = isNonLocalHTTP ? localhostCallback : currentCallback
+
+                          return (
+                            <div className="mt-1.5 p-2.5 rounded-lg bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-amber-900 dark:text-amber-200 space-y-2">
+                              <div className="font-medium">{t('upstreams.dropboxSetupTitle')}</div>
+                              <div className="text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">
+                                {t('upstreams.dropboxSetupDesc1')}
+                                <b>Redirect URIs</b>
+                                {t('upstreams.dropboxSetupDesc2')}
+                                <code className="font-mono">https://</code>
+                                {t('upstreams.dropboxSetupDesc3')}
+                                <code className="font-mono">http://localhost</code>
+                                {t('upstreams.dropboxSetupDesc4')}
+                                <b>{t('upstreams.dropboxSetupDesc5')}</b>.
+                              </div>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <code className="font-mono bg-white dark:bg-slate-900 px-1.5 py-0.5 rounded border border-amber-200 dark:border-amber-500/30 text-[11px] break-all">
+                                  {copyTargetCallback}
+                                </code>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    try {
+                                      await copyText(copyTargetCallback)
+                                      toast.success(t('upstreams.copiedCallbackToast'))
+                                    } catch (e: any) {
+                                      toast.error(e.message || t('common.copyFailed'))
+                                    }
+                                  }}
+                                  className="text-amber-800 dark:text-amber-200 hover:text-amber-950 dark:hover:text-white inline-flex items-center gap-0.5 font-medium"
+                                  title={t('upstreams.copyCallbackTitle')}
+                                >
+                                  <Copy className="w-3 h-3" /> {t('common.copy')}
+                                </button>
+                              </div>
+                              <div className="pt-1.5 border-t border-amber-200/80 dark:border-amber-500/20 text-[11px] text-amber-900 dark:text-amber-200 space-y-1">
+                                <div className="font-medium">
+                                  {isNonLocalHTTP ? t('upstreams.sshTitleNonLocal') : t('upstreams.sshTitleDefault')}
+                                </div>
+                                <div className="text-amber-800 dark:text-amber-300">
+                                  {t('upstreams.sshStep1a')}
+                                  <code className="font-mono">localhost:{port}</code>
+                                  {t('upstreams.sshStep1b')}
+                                </div>
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <code className="font-mono bg-white dark:bg-slate-900 px-1.5 py-0.5 rounded border border-amber-200 dark:border-amber-500/30 text-[11px] break-all">
+                                    {sshCmd}
+                                  </code>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      try {
+                                        await copyText(sshCmd)
+                                        toast.success(t('upstreams.copiedSshToast'))
+                                      } catch (e: any) {
+                                        toast.error(e.message || t('common.copyFailed'))
+                                      }
+                                    }}
+                                    className="text-amber-800 dark:text-amber-200 hover:text-amber-950 dark:hover:text-white inline-flex items-center gap-0.5 font-medium"
+                                    title={t('upstreams.copySshTitle')}
+                                  >
+                                    <Copy className="w-3 h-3" /> {t('upstreams.copySshBtn')}
+                                  </button>
+                                </div>
+                                <div className="text-amber-800 dark:text-amber-300">
+                                  {t('upstreams.sshStep2a')}
+                                  <code className="font-mono">http://localhost:{port}</code>
+                                  {t('upstreams.sshStep2b')}
+                                </div>
+                              </div>
+                            </div>
+                          )
+                        })()
+                      ) : (
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span>{t('upstreams.oauthCallbackLabel')}</span>
+                          <code className="font-mono bg-white dark:bg-slate-900 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700 text-[11px] break-all">
+                            {`${window.location.origin}/admin/api/v1/oauth/dropbox/callback`}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await copyText(`${window.location.origin}/admin/api/v1/oauth/dropbox/callback`)
+                                toast.success(t('upstreams.copiedRedirectToast'))
+                              } catch (e: any) {
+                                toast.error(e.message || t('common.copyFailed'))
+                              }
+                            }}
+                            className="text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 inline-flex items-center gap-0.5"
+                            title={t('upstreams.copyCallbackTitle')}
+                          >
+                            <Copy className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                  <div>
+                    {t('upstreams.networkProxy')}:{' '}
+                    {u.proxy_enabled ? (
+                      <span className="font-mono break-all text-indigo-700 dark:text-indigo-400">
+                        {u.proxy_name && `${u.proxy_name} · `}{u.proxy_type.toUpperCase()}://{u.proxy_host}:{u.proxy_port}
+                      </span>
+                    ) : (
+                      t('upstreams.directNoProxy')
+                    )}
+                  </div>
+                </div>
+              </details>
+            </article>
           ))}
         </div>
       )}
 
       {modalOpen && (
         <Modal title={form.id ? t('upstreams.modalEditTitle') : t('upstreams.modalAddTitle')} onClose={closeModal} busy={saving}>
-          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-6">
             <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100 mb-4">
               {form.id ? t('upstreams.modalEditTitle') : t('upstreams.modalAddTitle')}
             </h2>
@@ -608,8 +628,11 @@ export const UpstreamsPage: React.FC = () => {
                 {modalErr}
               </div>
             )}
-            <form onSubmit={handleSave} className="space-y-4 text-sm">
-              <div className="grid grid-cols-2 gap-4">
+            <form onSubmit={handleSave} onInvalidCapture={(e) => {
+              // Reveal the invalid field before the browser attempts to focus it.
+              if (e.target instanceof HTMLElement) e.target.closest('details')?.setAttribute('open', '')
+            }} className="space-y-4 text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="upstreams-field-1" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('upstreams.fieldName')}</label>
                   <input
@@ -654,256 +677,25 @@ export const UpstreamsPage: React.FC = () => {
                 <span>{t('upstreams.fieldEnabled')}</span>
               </label>
 
-              {form.type === 's3' ? (
-                <div className="border-t border-slate-200 dark:border-slate-800 pt-4 space-y-3">
-                  <div className="font-semibold text-slate-800 dark:text-slate-100">{t('upstreams.s3Section')}</div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label htmlFor="upstreams-field-3" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">Bucket *</label>
-                      <input id="upstreams-field-3" required value={form.bucket} onChange={(e) => setForm({ ...form, bucket: e.target.value })} className="w-full px-3 py-1.5 border rounded-lg" />
-                    </div>
-                    <div>
-                      <label htmlFor="upstreams-field-4" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">Region</label>
-                      <input id="upstreams-field-4" value={form.region} onChange={(e) => setForm({ ...form, region: e.target.value })} className="w-full px-3 py-1.5 border rounded-lg" />
-                    </div>
-                    <div>
-                      <label htmlFor="upstreams-field-5" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('upstreams.s3Endpoint')}</label>
-                      <input id="upstreams-field-5" value={form.endpoint} onChange={(e) => setForm({ ...form, endpoint: e.target.value })} placeholder="https://s3.amazonaws.com" className="w-full px-3 py-1.5 border rounded-lg" />
-                    </div>
-                    <div>
-                      <label htmlFor="upstreams-field-6" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('upstreams.basePrefix')}</label>
-                      <input id="upstreams-field-6" value={form.base_prefix} onChange={(e) => setForm({ ...form, base_prefix: e.target.value })} placeholder="backups/" className="w-full px-3 py-1.5 border rounded-lg" />
-                    </div>
-                    <div>
-                      <label htmlFor="upstreams-field-7" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">Access Key ID *</label>
-                      <input id="upstreams-field-7" required value={form.access_key_id} onChange={(e) => setForm({ ...form, access_key_id: e.target.value })} className="w-full px-3 py-1.5 border rounded-lg" />
-                    </div>
-                    <div>
-                      <label htmlFor="upstreams-field-8" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">
-                        Secret Access Key {form.id ? t('upstreams.secretMaskHint') : '*'}
-                      </label>
-                      <SecretField
-                        id="upstreams-field-8"
-                        required={!form.id}
-                        hasSaved={Boolean(form.id && savedSecretFlags.secretKey)}
-                        value={form.secret_access_key}
-                        onChange={(v) => setForm({ ...form, secret_access_key: v })}
-                        onReveal={form.id ? async () => (await api.revealUpstreamSecrets(form.id!)).secret_access_key || '' : undefined}
-                      />
-                    </div>
-                    <div className="col-span-2">
-                      <label htmlFor="upstreams-field-9" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('upstreams.s3StorageClass')}</label>
-                      <input id="upstreams-field-9" value={form.storage_class} onChange={(e) => setForm({ ...form, storage_class: e.target.value })} placeholder="STANDARD" className="w-full px-3 py-1.5 border rounded-lg" />
-                    </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {form.type === 'dropbox' ? (
+                  <div>
+                    <label htmlFor="upstreams-field-12" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('upstreams.dropboxRootPath')}</label>
+                    <input id="upstreams-field-12" value={form.root_path} onChange={(e) => setForm({ ...form, root_path: e.target.value })} placeholder="/safekeep" className="w-full px-3 py-1.5 border rounded-lg" />
                   </div>
-                  <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
-                    <input type="checkbox" checked={form.force_path_style} onChange={(e) => setForm({ ...form, force_path_style: e.target.checked })} />
-                    <span>{t('upstreams.s3ForcePathStyle')}</span>
-                  </label>
-                </div>
-              ) : form.type === 'r2' ? (
-                <div className="border-t border-slate-200 dark:border-slate-800 pt-4 space-y-3">
-                  <div className="font-semibold text-slate-800 dark:text-slate-100">{t('upstreams.r2Section')}</div>
-                  <div className="grid grid-cols-2 gap-3">
+                ) : (
+                  <>
                     <div>
-                      <label htmlFor="upstreams-r2-account" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">
-                        {t('upstreams.r2AccountId', { req: form.endpoint.trim() ? t('upstreams.optionalParens') : '*' })}
-                      </label>
-                      <input id="upstreams-r2-account" required={!form.endpoint.trim()} value={form.account_id} onChange={(e) => setForm({ ...form, account_id: e.target.value })} placeholder={t('upstreams.r2AccountPlaceholder')} className="w-full px-3 py-1.5 border rounded-lg font-mono text-xs" />
+                      <label htmlFor="upstreams-bucket" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">Bucket *</label>
+                      <input id="upstreams-bucket" required value={form.bucket} onChange={(e) => setForm({ ...form, bucket: e.target.value })} className="w-full px-3 py-1.5 border rounded-lg" />
                     </div>
                     <div>
-                      <label htmlFor="upstreams-r2-jurisdiction" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('upstreams.r2Jurisdiction')}</label>
-                      <select id="upstreams-r2-jurisdiction" value={form.jurisdiction} onChange={(e) => setForm({ ...form, jurisdiction: e.target.value })} className="w-full px-3 py-1.5 border rounded-lg bg-white dark:bg-slate-900 text-xs">
-                        <option value="">{t('upstreams.r2JurDefault')}</option>
-                        <option value="eu">{t('upstreams.r2JurEu')}</option>
-                        <option value="fedramp">FedRAMP</option>
-                      </select>
+                      <label htmlFor="upstreams-prefix" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('upstreams.basePrefix')}</label>
+                      <input id="upstreams-prefix" value={form.base_prefix} onChange={(e) => setForm({ ...form, base_prefix: e.target.value })} placeholder="backups/" className="w-full px-3 py-1.5 border rounded-lg" />
                     </div>
-                    <div>
-                      <label htmlFor="upstreams-r2-bucket" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">Bucket *</label>
-                      <input id="upstreams-r2-bucket" required value={form.bucket} onChange={(e) => setForm({ ...form, bucket: e.target.value })} className="w-full px-3 py-1.5 border rounded-lg" />
-                    </div>
-                    <div>
-                      <label htmlFor="upstreams-r2-region" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('upstreams.r2Region')}</label>
-                      <input id="upstreams-r2-region" value={form.region} onChange={(e) => setForm({ ...form, region: e.target.value })} placeholder="auto" className="w-full px-3 py-1.5 border rounded-lg" />
-                    </div>
-                    <div>
-                      <label htmlFor="upstreams-r2-endpoint" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('upstreams.r2Endpoint')}</label>
-                      <input id="upstreams-r2-endpoint" value={form.endpoint} onChange={(e) => setForm({ ...form, endpoint: e.target.value })} placeholder="https://<account_id>.r2.cloudflarestorage.com" className="w-full px-3 py-1.5 border rounded-lg text-xs font-mono" />
-                    </div>
-                    <div>
-                      <label htmlFor="upstreams-r2-prefix" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('upstreams.basePrefix')}</label>
-                      <input id="upstreams-r2-prefix" value={form.base_prefix} onChange={(e) => setForm({ ...form, base_prefix: e.target.value })} placeholder="backups/" className="w-full px-3 py-1.5 border rounded-lg" />
-                    </div>
-                    <div>
-                      <label htmlFor="upstreams-r2-ak" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">R2 Access Key ID *</label>
-                      <input id="upstreams-r2-ak" required value={form.access_key_id} onChange={(e) => setForm({ ...form, access_key_id: e.target.value })} className="w-full px-3 py-1.5 border rounded-lg font-mono text-xs" />
-                    </div>
-                    <div>
-                      <label htmlFor="upstreams-r2-sk" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">
-                        R2 Secret Access Key {form.id ? t('upstreams.secretMaskHint') : '*'}
-                      </label>
-                      <SecretField
-                        id="upstreams-r2-sk"
-                        required={!form.id}
-                        hasSaved={Boolean(form.id && savedSecretFlags.secretKey)}
-                        value={form.secret_access_key}
-                        onChange={(v) => setForm({ ...form, secret_access_key: v })}
-                        onReveal={form.id ? async () => (await api.revealUpstreamSecrets(form.id!)).secret_access_key || '' : undefined}
-                      />
-                    </div>
-                    <div className="col-span-2">
-                      <label htmlFor="upstreams-r2-sc" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('upstreams.r2StorageClass')}</label>
-                      <input id="upstreams-r2-sc" value={form.storage_class} onChange={(e) => setForm({ ...form, storage_class: e.target.value })} placeholder="STANDARD" className="w-full px-3 py-1.5 border rounded-lg" />
-                    </div>
-                  </div>
-                  <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
-                    <input type="checkbox" checked={form.force_path_style} onChange={(e) => setForm({ ...form, force_path_style: e.target.checked })} />
-                    <span>{t('upstreams.r2ForcePathStyle')}</span>
-                  </label>
-                </div>
-              ) : form.type === 'gcs' ? (
-                <div className="border-t border-slate-200 dark:border-slate-800 pt-4 space-y-3">
-                  <div className="font-semibold text-slate-800 dark:text-slate-100">{t('upstreams.gcsSection')}</div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label htmlFor="upstreams-gcs-bucket" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">Bucket *</label>
-                      <input id="upstreams-gcs-bucket" required value={form.bucket} onChange={(e) => setForm({ ...form, bucket: e.target.value })} placeholder="my-gcs-bucket" className="w-full px-3 py-1.5 border rounded-lg" />
-                    </div>
-                    <div>
-                      <label htmlFor="upstreams-gcs-prefix" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('upstreams.basePrefix')}</label>
-                      <input id="upstreams-gcs-prefix" value={form.base_prefix} onChange={(e) => setForm({ ...form, base_prefix: e.target.value })} placeholder="backups/" className="w-full px-3 py-1.5 border rounded-lg" />
-                    </div>
-                    <div className="col-span-2">
-                      <label htmlFor="upstreams-gcs-sc" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('upstreams.gcsStorageClass')}</label>
-                      <input id="upstreams-gcs-sc" value={form.storage_class} onChange={(e) => setForm({ ...form, storage_class: e.target.value })} placeholder="STANDARD" className="w-full px-3 py-1.5 border rounded-lg" />
-                    </div>
-                    <div className="col-span-2">
-                      <div className="flex items-center justify-between mb-1">
-                        <label htmlFor="upstreams-gcs-sa" className="block text-xs text-slate-600 dark:text-slate-300">
-                          {t('upstreams.gcsSaLabel')} {form.id ? t('upstreams.secretMaskHint') : '*'}
-                        </label>
-                        <label className="inline-flex items-center gap-1 text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 cursor-pointer font-medium">
-                          <Upload className="w-3.5 h-3.5" />
-                          <span>{t('upstreams.gcsImportJson')}</span>
-                          <input
-                            type="file"
-                            accept=".json,application/json"
-                            className="hidden"
-                            onChange={async (e) => {
-                              const file = e.target.files?.[0]
-                              e.target.value = ''
-                              if (!file) return
-                              try {
-                                const text = await file.text()
-                                JSON.parse(text)
-                                setForm((prev) => ({ ...prev, service_account_json: text }))
-                                toast.success(t('upstreams.gcsLoadedFile', { name: file.name }))
-                              } catch {
-                                toast.error(t('upstreams.gcsInvalidJson'))
-                              }
-                            }}
-                          />
-                        </label>
-                      </div>
-                      <SecretField
-                        id="upstreams-gcs-sa"
-                        multiline
-                        rows={5}
-                        required={!form.id}
-                        hasSaved={Boolean(form.id && savedSecretFlags.serviceAccountJSON)}
-                        value={form.service_account_json}
-                        onChange={(v) => setForm({ ...form, service_account_json: v })}
-                        placeholder={form.id && savedSecretFlags.serviceAccountJSON ? t('upstreams.gcsSaPlaceholderSaved') : '{"type":"service_account","project_id":"...","private_key":"...","client_email":"..."}'}
-                        onReveal={form.id ? async () => (await api.revealUpstreamSecrets(form.id!)).service_account_json || '' : undefined}
-                      />
-                    </div>
-                  </div>
-                  <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                    {t('upstreams.gcsTip1')}
-                    <b>Storage Object Admin</b>
-                    {t('upstreams.gcsTip2')}
-                    <code className="font-mono">roles/storage.objectAdmin</code>
-                    {t('upstreams.gcsTip3')}
-                    <code className="font-mono">storage.buckets.get</code>
-                    {t('upstreams.gcsTip4')}
-                  </div>
-                </div>
-              ) : (
-                <div className="border-t border-slate-200 dark:border-slate-800 pt-4 space-y-3">
-                  <div className="font-semibold text-slate-800 dark:text-slate-100">{t('upstreams.dropboxSection')}</div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label htmlFor="upstreams-field-10" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">App Key *</label>
-                      <input id="upstreams-field-10" required value={form.app_key} onChange={(e) => setForm({ ...form, app_key: e.target.value })} className="w-full px-3 py-1.5 border rounded-lg" />
-                    </div>
-                    <div>
-                      <label htmlFor="upstreams-field-11" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">
-                        App Secret {form.id ? t('upstreams.secretMaskHint') : '*'}
-                      </label>
-                      <SecretField
-                        id="upstreams-field-11"
-                        required={!form.id}
-                        hasSaved={Boolean(form.id && savedSecretFlags.appSecret)}
-                        value={form.app_secret}
-                        onChange={(v) => setForm({ ...form, app_secret: v })}
-                        onReveal={form.id ? async () => (await api.revealUpstreamSecrets(form.id!)).app_secret || '' : undefined}
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="upstreams-field-12" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('upstreams.dropboxRootPath')}</label>
-                      <input id="upstreams-field-12" value={form.root_path} onChange={(e) => setForm({ ...form, root_path: e.target.value })} placeholder="/safekeep" className="w-full px-3 py-1.5 border rounded-lg" />
-                    </div>
-                    <div>
-                      <label htmlFor="upstreams-field-13" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('upstreams.dropboxRefreshToken')}</label>
-                      <SecretField
-                        id="upstreams-field-13"
-                        hasSaved={Boolean(form.id && savedSecretFlags.refreshToken)}
-                        value={form.refresh_token}
-                        onChange={(v) => setForm({ ...form, refresh_token: v })}
-                        onReveal={form.id ? async () => (await api.revealUpstreamSecrets(form.id!)).refresh_token || '' : undefined}
-                      />
-                    </div>
-                  </div>
-                  <div className="p-2.5 rounded-lg bg-sky-50 dark:bg-sky-500/10 border border-sky-200 dark:border-sky-500/30 text-xs text-sky-900 dark:text-sky-200 space-y-1">
-                    <div>
-                      {t('upstreams.dropboxModalTip1')}
-                      <b>Redirect URIs</b>
-                      {t('upstreams.dropboxModalTip2')}
-                    </div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <code className="font-mono bg-white dark:bg-slate-900 px-2 py-0.5 rounded border border-sky-200 dark:border-sky-500/30 text-[11px] break-all">
-                        {`${window.location.origin}/admin/api/v1/oauth/dropbox/callback`}
-                      </code>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          try {
-                            await copyText(`${window.location.origin}/admin/api/v1/oauth/dropbox/callback`)
-                            toast.success(t('upstreams.copiedSimpleCallback'))
-                          } catch (e: any) {
-                            toast.error(e.message || t('common.copyFailed'))
-                          }
-                        }}
-                        className="text-sky-700 dark:text-sky-300 hover:text-sky-900 dark:hover:text-white inline-flex items-center gap-0.5 font-medium"
-                      >
-                        <Copy className="w-3.5 h-3.5" /> {t('common.copy')}
-                      </button>
-                    </div>
-                    <div className="text-[11px] text-sky-700 dark:text-sky-300">
-                      {t('upstreams.dropboxModalNote1')}
-                      <code className="font-mono">localhost</code>
-                      {t('upstreams.dropboxModalNote2')}
-                      <code className="font-mono">127.0.0.1</code>
-                      {t('upstreams.dropboxModalNote3')}
-                      <code className="font-mono">http://</code>
-                      {t('upstreams.dropboxModalNote4')}
-                      <code className="font-mono">https://</code>
-                      {t('upstreams.dropboxModalNote5')}
-                    </div>
-                  </div>
-                </div>
-              )}
+                  </>
+                )}
+              </div>
 
               <div className="border-t border-slate-200 dark:border-slate-800 pt-4 space-y-3">
                 <label htmlFor="upstream-proxy" className="block font-semibold text-slate-800 dark:text-slate-100">{t('proxies.select')}</label>
@@ -916,7 +708,7 @@ export const UpstreamsPage: React.FC = () => {
                   <div>
                     <div className="col-span-3 pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
                       <div className="flex flex-wrap items-end gap-2">
-                        <div className="flex-1 min-w-[200px]">
+                        <div className="flex-1 min-w-0 basis-48">
                           <label htmlFor="upstreams-field-proxy-target" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">
                             {t('upstreams.proxyTargetLabel', { url: defaultProxyTestURL() })}
                           </label>
@@ -958,6 +750,254 @@ export const UpstreamsPage: React.FC = () => {
                   </div>
                 )}
               </div>
+
+              {form.type === 's3' ? (
+                <details key="s3" open={!form.id} className="group rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2">
+                  <summary className="flex cursor-pointer list-none items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100">
+                    <ChevronRight className="w-4 h-4 group-open:rotate-90" aria-hidden="true" /> {t('upstreams.s3Section')}
+                  </summary>
+                  <div className="mt-3 space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label htmlFor="upstreams-field-4" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">Region</label>
+                        <input id="upstreams-field-4" value={form.region} onChange={(e) => setForm({ ...form, region: e.target.value })} className="w-full px-3 py-1.5 border rounded-lg" />
+                      </div>
+                      <div>
+                        <label htmlFor="upstreams-field-5" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('upstreams.s3Endpoint')}</label>
+                        <input id="upstreams-field-5" value={form.endpoint} onChange={(e) => setForm({ ...form, endpoint: e.target.value })} placeholder="https://s3.amazonaws.com" className="w-full px-3 py-1.5 border rounded-lg" />
+                      </div>
+                      <div>
+                        <label htmlFor="upstreams-field-7" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">Access Key ID *</label>
+                        <input id="upstreams-field-7" required value={form.access_key_id} onChange={(e) => setForm({ ...form, access_key_id: e.target.value })} className="w-full px-3 py-1.5 border rounded-lg" />
+                      </div>
+                      <div>
+                        <label htmlFor="upstreams-field-8" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">
+                          Secret Access Key {form.id ? t('upstreams.secretMaskHint') : '*'}
+                        </label>
+                        <SecretField
+                          id="upstreams-field-8"
+                          required={!form.id}
+                          hasSaved={Boolean(form.id && savedSecretFlags.secretKey)}
+                          value={form.secret_access_key}
+                          onChange={(v) => setForm({ ...form, secret_access_key: v })}
+                          onReveal={form.id ? async () => (await api.revealUpstreamSecrets(form.id!)).secret_access_key || '' : undefined}
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label htmlFor="upstreams-field-9" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('upstreams.s3StorageClass')}</label>
+                        <input id="upstreams-field-9" value={form.storage_class} onChange={(e) => setForm({ ...form, storage_class: e.target.value })} placeholder="STANDARD" className="w-full px-3 py-1.5 border rounded-lg" />
+                      </div>
+                    </div>
+                    <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+                      <input type="checkbox" checked={form.force_path_style} onChange={(e) => setForm({ ...form, force_path_style: e.target.checked })} />
+                      <span>{t('upstreams.s3ForcePathStyle')}</span>
+                    </label>
+                  </div>
+                </details>
+              ) : form.type === 'r2' ? (
+                <React.Fragment key="r2">
+                  <details open={!form.id} className="group rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2">
+                    <summary className="flex cursor-pointer list-none items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100">
+                      <ChevronRight className="w-4 h-4 group-open:rotate-90" aria-hidden="true" /> {t('upstreams.r2Section')}
+                    </summary>
+                    <div className="mt-3 space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label htmlFor="upstreams-r2-account" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">
+                            {t('upstreams.r2AccountId', { req: form.endpoint.trim() ? t('upstreams.optionalParens') : '*' })}
+                          </label>
+                          <input id="upstreams-r2-account" required={!form.endpoint.trim()} value={form.account_id} onChange={(e) => setForm({ ...form, account_id: e.target.value })} placeholder={t('upstreams.r2AccountPlaceholder')} className="w-full px-3 py-1.5 border rounded-lg font-mono text-xs" />
+                        </div>
+                        <div>
+                          <label htmlFor="upstreams-r2-jurisdiction" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('upstreams.r2Jurisdiction')}</label>
+                          <select id="upstreams-r2-jurisdiction" value={form.jurisdiction} onChange={(e) => setForm({ ...form, jurisdiction: e.target.value })} className="w-full px-3 py-1.5 border rounded-lg bg-white dark:bg-slate-900 text-xs">
+                            <option value="">{t('upstreams.r2JurDefault')}</option>
+                            <option value="eu">{t('upstreams.r2JurEu')}</option>
+                            <option value="fedramp">FedRAMP</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label htmlFor="upstreams-r2-region" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('upstreams.r2Region')}</label>
+                          <input id="upstreams-r2-region" value={form.region} onChange={(e) => setForm({ ...form, region: e.target.value })} placeholder="auto" className="w-full px-3 py-1.5 border rounded-lg" />
+                        </div>
+                        <div>
+                          <label htmlFor="upstreams-r2-endpoint" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('upstreams.r2Endpoint')}</label>
+                          <input id="upstreams-r2-endpoint" value={form.endpoint} onChange={(e) => setForm({ ...form, endpoint: e.target.value })} placeholder="https://<account_id>.r2.cloudflarestorage.com" className="w-full px-3 py-1.5 border rounded-lg text-xs font-mono" />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label htmlFor="upstreams-r2-sc" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('upstreams.r2StorageClass')}</label>
+                          <input id="upstreams-r2-sc" value={form.storage_class} onChange={(e) => setForm({ ...form, storage_class: e.target.value })} placeholder="STANDARD" className="w-full px-3 py-1.5 border rounded-lg" />
+                        </div>
+                      </div>
+                      <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+                        <input type="checkbox" checked={form.force_path_style} onChange={(e) => setForm({ ...form, force_path_style: e.target.checked })} />
+                        <span>{t('upstreams.r2ForcePathStyle')}</span>
+                      </label>
+                    </div>
+                  </details>
+                  <details open={!form.id} className="group rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2">
+                    <summary className="flex cursor-pointer list-none items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100">
+                      <ChevronRight className="w-4 h-4 group-open:rotate-90" aria-hidden="true" /> {t('upstreams.accessCredentials')}
+                    </summary>
+                    <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="upstreams-r2-ak" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">R2 Access Key ID *</label>
+                      <input id="upstreams-r2-ak" required value={form.access_key_id} onChange={(e) => setForm({ ...form, access_key_id: e.target.value })} className="w-full px-3 py-1.5 border rounded-lg font-mono text-xs" />
+                    </div>
+                    <div>
+                      <label htmlFor="upstreams-r2-sk" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">
+                        R2 Secret Access Key {form.id ? t('upstreams.secretMaskHint') : '*'}
+                      </label>
+                      <SecretField
+                        id="upstreams-r2-sk"
+                        required={!form.id}
+                        hasSaved={Boolean(form.id && savedSecretFlags.secretKey)}
+                        value={form.secret_access_key}
+                        onChange={(v) => setForm({ ...form, secret_access_key: v })}
+                        onReveal={form.id ? async () => (await api.revealUpstreamSecrets(form.id!)).secret_access_key || '' : undefined}
+                      />
+                    </div>
+                    </div>
+                  </details>
+                </React.Fragment>
+              ) : form.type === 'gcs' ? (
+                <details key="gcs" open={!form.id} className="group rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2">
+                  <summary className="flex cursor-pointer list-none items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100">
+                    <ChevronRight className="w-4 h-4 group-open:rotate-90" aria-hidden="true" /> {t('upstreams.gcsSection')}
+                  </summary>
+                  <div className="mt-3 space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="sm:col-span-2">
+                        <label htmlFor="upstreams-gcs-sc" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('upstreams.gcsStorageClass')}</label>
+                        <input id="upstreams-gcs-sc" value={form.storage_class} onChange={(e) => setForm({ ...form, storage_class: e.target.value })} placeholder="STANDARD" className="w-full px-3 py-1.5 border rounded-lg" />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <div className="flex items-center justify-between mb-1">
+                          <label htmlFor="upstreams-gcs-sa" className="block text-xs text-slate-600 dark:text-slate-300">
+                            {t('upstreams.gcsSaLabel')} {form.id ? t('upstreams.secretMaskHint') : '*'}
+                          </label>
+                          <label className="inline-flex items-center gap-1 text-xs text-indigo-600 dark:text-indigo-400 hover:text-indigo-800 dark:hover:text-indigo-300 cursor-pointer font-medium">
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>{t('upstreams.gcsImportJson')}</span>
+                            <input
+                              type="file"
+                              accept=".json,application/json"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0]
+                                e.target.value = ''
+                                if (!file) return
+                                try {
+                                  const text = await file.text()
+                                  JSON.parse(text)
+                                  setForm((prev) => ({ ...prev, service_account_json: text }))
+                                  toast.success(t('upstreams.gcsLoadedFile', { name: file.name }))
+                                } catch {
+                                  toast.error(t('upstreams.gcsInvalidJson'))
+                                }
+                              }}
+                            />
+                          </label>
+                        </div>
+                        <SecretField
+                          id="upstreams-gcs-sa"
+                          multiline
+                          rows={5}
+                          required={!form.id}
+                          hasSaved={Boolean(form.id && savedSecretFlags.serviceAccountJSON)}
+                          value={form.service_account_json}
+                          onChange={(v) => setForm({ ...form, service_account_json: v })}
+                          placeholder={form.id && savedSecretFlags.serviceAccountJSON ? t('upstreams.gcsSaPlaceholderSaved') : '{"type":"service_account","project_id":"...","private_key":"...","client_email":"..."}'}
+                          onReveal={form.id ? async () => (await api.revealUpstreamSecrets(form.id!)).service_account_json || '' : undefined}
+                        />
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {t('upstreams.gcsTip1')}
+                      <b>Storage Object Admin</b>
+                      {t('upstreams.gcsTip2')}
+                      <code className="font-mono">roles/storage.objectAdmin</code>
+                      {t('upstreams.gcsTip3')}
+                      <code className="font-mono">storage.buckets.get</code>
+                      {t('upstreams.gcsTip4')}
+                    </div>
+                  </div>
+                </details>
+              ) : (
+                <details key="dropbox" open={!form.id} className="group rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2">
+                  <summary className="flex cursor-pointer list-none items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-100">
+                    <ChevronRight className="w-4 h-4 group-open:rotate-90" aria-hidden="true" /> {t('upstreams.authorizationDetails')}
+                  </summary>
+                  <div className="mt-3 space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label htmlFor="upstreams-field-10" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">App Key *</label>
+                        <input id="upstreams-field-10" required value={form.app_key} onChange={(e) => setForm({ ...form, app_key: e.target.value })} className="w-full px-3 py-1.5 border rounded-lg" />
+                      </div>
+                      <div>
+                        <label htmlFor="upstreams-field-11" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">
+                          App Secret {form.id ? t('upstreams.secretMaskHint') : '*'}
+                        </label>
+                        <SecretField
+                          id="upstreams-field-11"
+                          required={!form.id}
+                          hasSaved={Boolean(form.id && savedSecretFlags.appSecret)}
+                          value={form.app_secret}
+                          onChange={(v) => setForm({ ...form, app_secret: v })}
+                          onReveal={form.id ? async () => (await api.revealUpstreamSecrets(form.id!)).app_secret || '' : undefined}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="upstreams-field-13" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('upstreams.dropboxRefreshToken')}</label>
+                        <SecretField
+                          id="upstreams-field-13"
+                          hasSaved={Boolean(form.id && savedSecretFlags.refreshToken)}
+                          value={form.refresh_token}
+                          onChange={(v) => setForm({ ...form, refresh_token: v })}
+                          onReveal={form.id ? async () => (await api.revealUpstreamSecrets(form.id!)).refresh_token || '' : undefined}
+                        />
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-sky-50 dark:bg-sky-500/10 border border-sky-200 dark:border-sky-500/30 text-xs text-sky-900 dark:text-sky-200 space-y-1">
+                      <div>
+                        {t('upstreams.dropboxModalTip1')}
+                        <b>Redirect URIs</b>
+                        {t('upstreams.dropboxModalTip2')}
+                      </div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <code className="font-mono bg-white dark:bg-slate-900 px-2 py-0.5 rounded border border-sky-200 dark:border-sky-500/30 text-[11px] break-all">
+                          {`${window.location.origin}/admin/api/v1/oauth/dropbox/callback`}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await copyText(`${window.location.origin}/admin/api/v1/oauth/dropbox/callback`)
+                              toast.success(t('upstreams.copiedSimpleCallback'))
+                            } catch (e: any) {
+                              toast.error(e.message || t('common.copyFailed'))
+                            }
+                          }}
+                          className="text-sky-700 dark:text-sky-300 hover:text-sky-900 dark:hover:text-white inline-flex items-center gap-0.5 font-medium"
+                        >
+                          <Copy className="w-3.5 h-3.5" /> {t('common.copy')}
+                        </button>
+                      </div>
+                      <div className="text-[11px] text-sky-700 dark:text-sky-300">
+                        {t('upstreams.dropboxModalNote1')}
+                        <code className="font-mono">localhost</code>
+                        {t('upstreams.dropboxModalNote2')}
+                        <code className="font-mono">127.0.0.1</code>
+                        {t('upstreams.dropboxModalNote3')}
+                        <code className="font-mono">http://</code>
+                        {t('upstreams.dropboxModalNote4')}
+                        <code className="font-mono">https://</code>
+                        {t('upstreams.dropboxModalNote5')}
+                      </div>
+                    </div>
+                  </div>
+                </details>
+              )}
 
               <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
                 <button type="button" disabled={saving} onClick={closeModal} className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50">
