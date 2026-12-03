@@ -6,6 +6,7 @@ import type { NetworkProxy } from '../types'
 import { useI18n } from '../contexts/I18nContext'
 import { useToast } from './Toast'
 import { Modal } from './Modal'
+import { AuditSelect } from './AuditFilters'
 import { useConfirm } from './ConfirmDialog'
 import { SecretField } from './SecretField'
 
@@ -173,9 +174,19 @@ export function ProxyManager({ proxies, onChanged }: { proxies: NetworkProxy[]; 
                 </div>
                 <div>
                   <label htmlFor="proxy-type" className="block text-xs mb-1">{t('upstreams.proxyProtocol')}</label>
-                  <select id="proxy-type" value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value as ProxyForm['type'] })} className="w-full px-3 py-1.5 border rounded-lg bg-white dark:bg-slate-900">
-                    <option value="socks5">SOCKS5</option><option value="http">HTTP</option><option value="https">HTTPS</option>
-                  </select>
+                  <AuditSelect
+                    id="proxy-type"
+                    label={t('upstreams.proxyProtocol')}
+                    variant="form"
+                    disabled={saving || testing}
+                    value={form.type}
+                    onChange={(value) => setForm({ ...form, type: value as ProxyForm['type'] })}
+                    options={[
+                      { value: 'socks5', label: 'SOCKS5' },
+                      { value: 'http', label: 'HTTP' },
+                      { value: 'https', label: 'HTTPS' },
+                    ]}
+                  />
                 </div>
                 <div>
                   <label htmlFor="proxy-host" className="block text-xs mb-1">{t('upstreams.proxyHost')} *</label>

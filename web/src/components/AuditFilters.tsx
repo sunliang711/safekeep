@@ -66,15 +66,20 @@ function useFilterPopover(width: number, maximumHeight = 400) {
   return { open, setOpen, trigger, panel, position, close }
 }
 
-export function AuditSelect({ label, value, options, onChange, wide = false }: {
+export function AuditSelect({ id: triggerId, label, value, options, onChange, wide = false, variant = 'filter', disabled = false }: {
+  id?: string
   label: string
   value: string
   options: FilterOption[]
   onChange: (value: string) => void
   wide?: boolean
+  variant?: 'filter' | 'form'
+  disabled?: boolean
 }) {
   const id = useId()
   const popover = useFilterPopover(wide ? 300 : 180)
+  const formField = variant === 'form'
+  const expanded = popover.open && !disabled
   const [active, setActive] = useState(0)
   const search = useRef({ text: '', at: 0 })
   const selected = options.findIndex((option) => option.value === value)
@@ -88,8 +93,12 @@ export function AuditSelect({ label, value, options, onChange, wide = false }: {
   }
 
   useEffect(() => {
-    if (popover.open) document.getElementById(`${id}-${active}`)?.scrollIntoView({ block: 'nearest' })
-  }, [active, popover.open, id])
+    if (expanded) document.getElementById(`${id}-${active}`)?.scrollIntoView({ block: 'nearest' })
+  }, [active, expanded, id])
+
+  useEffect(() => {
+    if (disabled) popover.setOpen(false)
+  }, [disabled, popover.setOpen])
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
@@ -100,6 +109,10 @@ export function AuditSelect({ label, value, options, onChange, wide = false }: {
       event.preventDefault()
       if (popover.open) choose(active)
       else open()
+    } else if (event.key === 'Escape' && expanded) {
+      event.preventDefault()
+      event.stopPropagation()
+      popover.close(true)
     } else if (event.key === 'Tab') {
       popover.close()
     } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -116,13 +129,29 @@ export function AuditSelect({ label, value, options, onChange, wide = false }: {
   }
 
   return (
-    <div className={`audit-filter ${wide ? 'audit-filter-wide' : ''}`}>
-      <button ref={popover.trigger} type="button" role="combobox" aria-label={label} aria-haspopup="listbox" aria-expanded={popover.open} aria-controls={popover.open ? id : undefined} aria-activedescendant={popover.open ? `${id}-${active}` : undefined} className="audit-filter-trigger" data-filled={!!value} title={options[selected]?.label} onClick={() => popover.open ? popover.close() : open()} onKeyDown={onKeyDown}>
+    <div className={`audit-filter ${wide ? 'audit-filter-wide' : ''} ${formField ? 'audit-filter-form' : ''}`}>
+      <button
+        ref={popover.trigger}
+        id={triggerId}
+        type="button"
+        role="combobox"
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={expanded}
+        aria-controls={expanded ? id : undefined}
+        aria-activedescendant={expanded ? `${id}-${active}` : undefined}
+        disabled={disabled}
+        className="audit-filter-trigger"
+        data-filled={!formField && !!value}
+        title={options[selected]?.label}
+        onClick={() => expanded ? popover.close() : open()}
+        onKeyDown={onKeyDown}
+      >
         <span>{options[selected]?.label || label}</span>
-        <ChevronDown aria-hidden="true" size={14} className={popover.open ? 'audit-chevron-open' : ''} />
+        <ChevronDown aria-hidden="true" size={14} className={expanded ? 'audit-chevron-open' : ''} />
       </button>
-      {popover.open && createPortal(
-        <div ref={popover.panel} id={id} role="listbox" aria-label={label} className="audit-filter-panel audit-select-menu" style={popover.position}>
+      {expanded && createPortal(
+        <div ref={popover.panel} id={id} role="listbox" aria-label={label} className={`audit-filter-panel audit-select-menu${formField ? ' audit-select-form-menu' : ''}`} style={popover.position}>
           {options.map((option, index) => (
             <React.Fragment key={option.value}>
               {option.group && option.group !== options[index - 1]?.group && <div role="presentation" className="audit-select-group">{option.group}</div>}
@@ -133,7 +162,7 @@ export function AuditSelect({ label, value, options, onChange, wide = false }: {
             </React.Fragment>
           ))}
         </div>,
-        document.body
+        popover.trigger.current?.closest('.modal-container') ?? document.body
       )}
     </div>
   )

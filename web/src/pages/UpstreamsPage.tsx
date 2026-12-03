@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react'
 import { Box, CheckCircle2, ChevronRight, Cloud, Copy, Database, Link2, Loader2, Pencil, Plus, Trash2, Upload, Wifi, XCircle } from 'lucide-react'
 import { EmptyState, LoadingState } from '../components/Feedback'
 import { Modal } from '../components/Modal'
+import { AuditSelect } from '../components/AuditFilters'
 import { useConfirm } from '../components/ConfirmDialog'
 import { ProxyManager } from '../components/ProxyManager'
 import { SecretField } from '../components/SecretField'
@@ -646,25 +647,27 @@ export const UpstreamsPage: React.FC = () => {
                 </div>
                 <div>
                   <label htmlFor="upstreams-field-2" className="block font-medium text-slate-700 dark:text-slate-300 mb-1">{t('upstreams.fieldType')}</label>
-                  <select
+                  <AuditSelect
                     id="upstreams-field-2"
+                    label={t('upstreams.fieldType')}
+                    variant="form"
                     disabled={Boolean(form.id)}
                     value={form.type}
-                    onChange={(e) => {
-                      const nextType = e.target.value as FormState['type']
+                    onChange={(value) => {
+                      const nextType = value as FormState['type']
                       setForm((prev) => ({
                         ...prev,
                         type: nextType,
                         region: nextType === 'r2' ? (prev.region === 'us-east-1' || !prev.region ? 'auto' : prev.region) : nextType === 's3' ? (prev.region === 'auto' || !prev.region ? 'us-east-1' : prev.region) : prev.region,
                       }))
                     }}
-                    className="w-full px-3 py-2 border rounded-lg bg-white dark:bg-slate-900"
-                  >
-                    <option value="s3">{t('upstreams.typeS3')}</option>
-                    <option value="r2">Cloudflare R2</option>
-                    <option value="gcs">Google Cloud Storage (GCS)</option>
-                    <option value="dropbox">Dropbox</option>
-                  </select>
+                    options={[
+                      { value: 's3', label: t('upstreams.typeS3') },
+                      { value: 'r2', label: 'Cloudflare R2' },
+                      { value: 'gcs', label: 'Google Cloud Storage (GCS)' },
+                      { value: 'dropbox', label: 'Dropbox' },
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -699,10 +702,17 @@ export const UpstreamsPage: React.FC = () => {
 
               <div className="border-t border-slate-200 dark:border-slate-800 pt-4 space-y-3">
                 <label htmlFor="upstream-proxy" className="block font-semibold text-slate-800 dark:text-slate-100">{t('proxies.select')}</label>
-                <select id="upstream-proxy" value={form.proxy_id} onChange={(e) => { setForm({ ...form, proxy_id: e.target.value }); setProxyTestResult(null) }} className="w-full px-3 py-1.5 border rounded-lg bg-white dark:bg-slate-900">
-                  <option value="">{t('common.direct')}</option>
-                  {proxies.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.type.toUpperCase()} · {p.host}:{p.port}</option>)}
-                </select>
+                <AuditSelect
+                  id="upstream-proxy"
+                  label={t('proxies.select')}
+                  variant="form"
+                  value={form.proxy_id}
+                  onChange={(value) => { setForm({ ...form, proxy_id: value }); setProxyTestResult(null) }}
+                  options={[
+                    { value: '', label: t('common.direct') },
+                    ...proxies.map((p) => ({ value: p.id, label: `${p.name} · ${p.type.toUpperCase()} · ${p.host}:${p.port}` })),
+                  ]}
+                />
                 <p className="text-xs text-slate-500">{t('proxies.selectHint')}</p>
                 {form.proxy_id && (
                   <div>
@@ -810,11 +820,18 @@ export const UpstreamsPage: React.FC = () => {
                         </div>
                         <div>
                           <label htmlFor="upstreams-r2-jurisdiction" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('upstreams.r2Jurisdiction')}</label>
-                          <select id="upstreams-r2-jurisdiction" value={form.jurisdiction} onChange={(e) => setForm({ ...form, jurisdiction: e.target.value })} className="w-full px-3 py-1.5 border rounded-lg bg-white dark:bg-slate-900 text-xs">
-                            <option value="">{t('upstreams.r2JurDefault')}</option>
-                            <option value="eu">{t('upstreams.r2JurEu')}</option>
-                            <option value="fedramp">FedRAMP</option>
-                          </select>
+                          <AuditSelect
+                            id="upstreams-r2-jurisdiction"
+                            label={t('upstreams.r2Jurisdiction')}
+                            variant="form"
+                            value={form.jurisdiction}
+                            onChange={(value) => setForm({ ...form, jurisdiction: value })}
+                            options={[
+                              { value: '', label: t('upstreams.r2JurDefault') },
+                              { value: 'eu', label: t('upstreams.r2JurEu') },
+                              { value: 'fedramp', label: 'FedRAMP' },
+                            ]}
+                          />
                         </div>
                         <div>
                           <label htmlFor="upstreams-r2-region" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('upstreams.r2Region')}</label>

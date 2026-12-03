@@ -90,6 +90,17 @@ html.dark .audit-filter-trigger:focus-visible,
 
 .audit-select-menu { padding: 6px; }
 
+.audit-filter.audit-filter-form { min-width: 0; }
+.audit-filter-form .audit-filter-trigger { height: 36px; border-radius: 8px; }
+.audit-filter-form .audit-filter-trigger:disabled { cursor: not-allowed; opacity: .65; background: var(--audit-hover); border-color: var(--audit-border); }
+.modal-container > .audit-select-form-menu { padding: 6px; }
+.audit-select-form-menu .audit-select-option > span { min-width: 0; overflow-wrap: anywhere; }
+
+@media (pointer: coarse) {
+  .audit-filter-form .audit-filter-trigger,
+  .audit-select-form-menu .audit-select-option { min-height: 44px; }
+}
+
 .audit-select-group {
   padding: 13px 10px 5px;
   color: var(--audit-muted);

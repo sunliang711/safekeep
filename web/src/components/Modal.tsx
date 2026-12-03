@@ -36,6 +36,8 @@ export function Modal({ title, onClose, busy = false, dismissible = true, size =
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isTopDialog(root.current)) return
       if (event.key === 'Escape' && !blocked.current) {
+        // Let an expanded select handle Escape before closing the dialog.
+        if (event.target instanceof Element && event.target.closest('[role="combobox"][aria-expanded="true"]')) return
         event.preventDefault()
         event.stopPropagation()
         close.current()
