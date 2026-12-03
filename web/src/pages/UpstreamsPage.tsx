@@ -1,6 +1,6 @@
 import { useReadOnly } from '../contexts/PermissionContext'
 import React, { useEffect, useState } from 'react'
-import { Box, CheckCircle2, ChevronRight, Cloud, Copy, Database, Link2, Loader2, Pencil, Plus, Trash2, Upload, Wifi, XCircle } from 'lucide-react'
+import { CheckCircle2, ChevronRight, Cloud, Copy, Database, Link2, Loader2, Pencil, Plus, Trash2, Upload, Wifi, XCircle } from 'lucide-react'
 import { EmptyState, LoadingState } from '../components/Feedback'
 import { Modal } from '../components/Modal'
 import { AuditSelect } from '../components/AuditFilters'
@@ -62,6 +62,14 @@ const emptyForm = (): FormState => ({
   root_path: '/safekeep',
   proxy_id: '',
 })
+
+function DropboxIcon(props: React.SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" {...props}>
+      <path d="M6 1.807 0 5.629l6 3.822 6-3.822-6-3.822Zm12 0-6 3.822 6 3.822 6-3.822-6-3.822ZM0 13.274l6 3.822 6-3.822-6-3.823-6 3.823Zm18-3.823-6 3.823 6 3.822 6-3.822-6-3.823ZM6 18.371l6 3.822 6-3.822-6-3.822-6 3.822Z" />
+    </svg>
+  )
+}
 
 export const UpstreamsPage: React.FC = () => {
   const readOnly = useReadOnly()
@@ -330,7 +338,7 @@ export const UpstreamsPage: React.FC = () => {
   }
 
   const providerNames = { s3: 'S3', r2: 'Cloudflare R2', gcs: 'Google Cloud Storage', dropbox: 'Dropbox' }
-  const providerIcons = { s3: Database, r2: Cloud, gcs: Cloud, dropbox: Box }
+  const providerIcons = { s3: Database, r2: Cloud, gcs: Cloud, dropbox: DropboxIcon }
 
   return (
     <div className="space-y-5">
