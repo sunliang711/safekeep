@@ -332,6 +332,7 @@ func (s *Store) ensureColumn(ctx context.Context, table, column, definition stri
 func (s *Store) seedDefaults(ctx context.Context, defaults config.SystemSettings) error {
 	now := time.Now().UTC()
 	settingsMap := map[string]any{
+		"cron_timezone":             defaults.CronTimezone,
 		"spool_dir":                 defaults.SpoolDir,
 		"max_file_size_bytes":       defaults.MaxFileSizeBytes,
 		"daily_traffic_limit_bytes": defaults.DailyTrafficLimitBytes,

@@ -16,6 +16,7 @@ import (
 	"github.com/robfig/cron/v3"
 
 	"safekeep/internal/audit"
+	"safekeep/internal/config"
 	"safekeep/internal/crypto"
 	"safekeep/internal/db"
 	"safekeep/internal/migration"
@@ -58,13 +59,33 @@ func DefaultTimeoutFor(jobKey string) int {
 	return 300
 }
 
-// PreviewCron validates a cron expression and returns the next count execution times in local time.
-func PreviewCron(expr string, count int) ([]time.Time, error) {
+// ParseCron 按系统时区解析计划，旧表达式中的时区也由统一配置覆盖。
+func ParseCron(expr, timezone string) (cron.Schedule, error) {
+	loc, err := config.CronLocation(timezone)
+	if err != nil {
+		return nil, err
+	}
+	sched, err := cronParser.Parse(strings.TrimSpace(expr))
+	if err != nil {
+		return nil, err
+	}
+	if spec, ok := sched.(*cron.SpecSchedule); ok {
+		spec.Location = loc
+	}
+	return sched, nil
+}
+
+// PreviewCron 校验计划并按指定时区返回后续执行时间，默认使用 UTC。
+func PreviewCron(expr string, count int, timezone ...string) ([]time.Time, error) {
 	expr = strings.TrimSpace(expr)
 	if expr == "" {
 		return nil, errors.New("cron expression is required")
 	}
-	sched, err := cronParser.Parse(expr)
+	tz := "UTC"
+	if len(timezone) > 0 {
+		tz = timezone[0]
+	}
+	sched, err := ParseCron(expr, tz)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +93,11 @@ func PreviewCron(expr string, count int) ([]time.Time, error) {
 		count = 5
 	}
 	out := make([]time.Time, 0, count)
-	at := time.Now()
+	loc, err := config.CronLocation(tz)
+	if err != nil {
+		return nil, err
+	}
+	at := time.Now().In(loc)
 	for i := 0; i < count; i++ {
 		at = sched.Next(at)
 		if at.IsZero() {
@@ -244,13 +269,16 @@ func ValidateCron(expr string) error {
 
 // ReloadAll clears and re-registers all enabled cron jobs from SQLite.
 func (e *Engine) ReloadAll(ctx context.Context) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	settings, err := e.store.GetSystemSettings(ctx)
+	if err != nil {
+		return err
+	}
 	jobs, err := e.store.ListCronJobs(ctx)
 	if err != nil {
 		return err
 	}
-
-	e.mu.Lock()
-	defer e.mu.Unlock()
 
 	if e.c == nil {
 		return nil
@@ -266,13 +294,14 @@ func (e *Engine) ReloadAll(ctx context.Context) error {
 			continue
 		}
 		j := job
-		entryID, err := e.c.AddFunc(j.CronExpr, func() {
-			e.executeJob(e.appCtx, j.ID, "schedule", "scheduler")
-		})
+		schedule, err := ParseCron(j.CronExpr, settings.CronTimezone)
 		if err != nil {
 			e.logger.Error("register cron job failed", "job_key", j.JobKey, "expr", j.CronExpr, "err", err)
 			continue
 		}
+		entryID := e.c.Schedule(schedule, cron.FuncJob(func() {
+			e.executeJob(e.appCtx, j.ID, "schedule", "scheduler")
+		}))
 		e.entryIDs[j.ID] = entryID
 		entry := e.c.Entry(entryID)
 		if !entry.Next.IsZero() {

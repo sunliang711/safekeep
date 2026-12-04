@@ -41,6 +41,8 @@ func (s *Store) GetSystemSettings(ctx context.Context) (config.SystemSettings, e
 			return settings, err
 		}
 		switch k {
+		case "cron_timezone":
+			_ = json.Unmarshal([]byte(v), &settings.CronTimezone)
 		case "spool_dir":
 			_ = json.Unmarshal([]byte(v), &settings.SpoolDir)
 		case "max_file_size_bytes":
@@ -63,7 +65,14 @@ func (s *Store) GetSystemSettings(ctx context.Context) (config.SystemSettings, e
 }
 
 func (s *Store) UpdateSystemSettings(ctx context.Context, settings config.SystemSettings, updatedBy string) error {
+	if settings.CronTimezone == "" {
+		settings.CronTimezone = "UTC"
+	}
+	if _, err := config.CronLocation(settings.CronTimezone); err != nil {
+		return err
+	}
 	pairs := map[string]any{
+		"cron_timezone":             settings.CronTimezone,
 		"spool_dir":                 settings.SpoolDir,
 		"max_file_size_bytes":       settings.MaxFileSizeBytes,
 		"daily_traffic_limit_bytes": settings.DailyTrafficLimitBytes,

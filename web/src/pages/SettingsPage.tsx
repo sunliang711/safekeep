@@ -13,6 +13,11 @@ import type { Admin, NotifyMode, NotifyRules, SMTPConfig, SystemSettings } from 
 type SettingsSubTab = 'general' | 'smtp' | 'admins'
 type SizeUnit = 'KB' | 'MB' | 'GB'
 
+const TIMEZONES = Array.from(new Set([
+  'UTC', 'Asia/Singapore',
+  ...((Intl as typeof Intl & { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.('timeZone') || []),
+]))
+
 const SIZE_UNIT_MULTIPLIER: Record<SizeUnit, number> = {
   KB: 1024,
   MB: 1024 * 1024,
@@ -425,6 +430,22 @@ export const SettingsPage: React.FC<{ admin: Admin; onSignedOut: () => void }> =
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{t('settings.generalDesc')}</p>
                   </div>
                   <form onSubmit={saveSettings} className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                    <div className="md:col-span-2">
+                      <label htmlFor="settings-cron-timezone" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('settings.cronTimezone')}</label>
+                      <input
+                        id="settings-cron-timezone"
+                        list="settings-timezones"
+                        required
+                        value={settings.cron_timezone}
+                        onChange={(e) => setSettings({ ...settings, cron_timezone: e.target.value })}
+                        placeholder="UTC / Asia/Singapore"
+                        className="w-full px-3 py-1.5 border rounded-lg font-mono text-xs"
+                      />
+                      <datalist id="settings-timezones">
+                        {TIMEZONES.map(timezone => <option key={timezone} value={timezone} />)}
+                      </datalist>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{t('settings.cronTimezoneHint')}</p>
+                    </div>
                     <div>
                       <label htmlFor="settings-field-1" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('settings.spoolDir')}</label>
                       <input

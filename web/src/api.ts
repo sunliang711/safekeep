@@ -125,7 +125,7 @@ export const api = {
     req<RemoteHost>(`/admin/api/v1/remote-backups/hosts${id ? `/${id}` : ''}`, { method: id ? 'PUT' : 'POST', body: JSON.stringify(payload) }),
   deleteRemoteHost: (id: string) => req(`/admin/api/v1/remote-backups/hosts/${id}`, { method: 'DELETE' }),
   checkRemoteHost: (id: string) => req<RemoteHost>(`/admin/api/v1/remote-backups/hosts/${id}/check`, { method: 'POST' }),
-  listRemoteJobs: () => req<{ items: RemoteJob[] }>('/admin/api/v1/remote-backups/jobs'),
+  listRemoteJobs: () => req<{ items: RemoteJob[]; timezone: string }>('/admin/api/v1/remote-backups/jobs'),
   saveRemoteJob: (id: string | undefined, payload: Omit<RemoteJob, 'id'>) =>
     req<RemoteJob>(`/admin/api/v1/remote-backups/jobs${id ? `/${id}` : ''}`, { method: id ? 'PUT' : 'POST', body: JSON.stringify(payload) }),
   deleteRemoteJob: (id: string) => req(`/admin/api/v1/remote-backups/jobs/${id}`, { method: 'DELETE' }),
@@ -203,9 +203,9 @@ export const api = {
     })
   },
 
-  listCronJobs: () => req<{ items: CronJob[] }>('/admin/api/v1/cron-jobs'),
+  listCronJobs: () => req<{ items: CronJob[]; timezone: string }>('/admin/api/v1/cron-jobs'),
   previewCronSchedule: (schedule: string) =>
-    req<{ next_runs: string[] }>('/admin/api/v1/cron-jobs/preview', {
+    req<{ next_runs: string[]; timezone: string }>('/admin/api/v1/cron-jobs/preview', {
       method: 'POST',
       body: JSON.stringify({ schedule }),
     }),
@@ -280,7 +280,12 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1)} ${units[i]}`
 }
 
-export function formatTime(iso?: string, lang: Lang = getCurrentLang()): string {
+export function formatTime(iso?: string, lang: Lang = getCurrentLang(), timezone?: string): string {
   if (!iso) return '-'
-  return new Date(iso).toLocaleString(lang === 'en' ? 'en-US' : 'zh-CN', { hour12: false })
+  try {
+    return new Date(iso).toLocaleString(lang === 'en' ? 'en-US' : 'zh-CN', { hour12: false, timeZone: timezone })
+  } catch {
+    // 浏览器不支持服务端接受的时区别名时，保留响应中的时间及偏移量。
+    return iso
+  }
 }

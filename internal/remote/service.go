@@ -16,9 +16,11 @@ import (
 	"golang.org/x/crypto/ssh"
 	"safekeep/internal/audit"
 	"safekeep/internal/backup"
+	"safekeep/internal/config"
 	"safekeep/internal/crypto"
 	"safekeep/internal/db"
 	"safekeep/internal/notify"
+	"safekeep/internal/scheduler"
 	"safekeep/internal/storage"
 )
 
@@ -144,12 +146,16 @@ func (s *Service) Stop() {
 }
 
 func (s *Service) Reload(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	settings, err := s.store.GetSystemSettings(ctx)
+	if err != nil {
+		return err
+	}
 	jobs, err := s.store.ListRemoteJobs(ctx)
 	if err != nil {
 		return err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	if s.cron == nil {
 		return nil
 	}
@@ -162,14 +168,15 @@ func (s *Service) Reload(ctx context.Context) error {
 			continue
 		}
 		jobID := j.ID
-		id, err := s.cron.AddFunc("CRON_TZ="+j.Timezone+" "+j.CronExpr, func() {
-			if _, err := s.Run(s.ctx, jobID, "schedule"); err != nil {
-				s.logger.Error("remote backup schedule failed", "job_id", jobID, "err", err)
-			}
-		})
+		schedule, err := scheduler.ParseCron(j.CronExpr, settings.CronTimezone)
 		if err != nil {
 			return err
 		}
+		id := s.cron.Schedule(schedule, cron.FuncJob(func() {
+			if _, err := s.Run(s.ctx, jobID, "schedule"); err != nil {
+				s.logger.Error("remote backup schedule failed", "job_id", jobID, "err", err)
+			}
+		}))
 		s.entries = append(s.entries, id)
 	}
 	return nil
@@ -335,13 +342,13 @@ func (s *Service) SaveJob(ctx context.Context, j *db.RemoteJob) error {
 	if err := validateParent(j.ParentPath); err != nil {
 		return invalid(err.Error())
 	}
-	if j.Timezone == "" {
-		return invalid("请选择任务时区")
+	settings, err := s.store.GetSystemSettings(ctx)
+	if err != nil {
+		return err
 	}
-	if _, err := time.LoadLocation(j.Timezone); err != nil {
-		return invalid("任务时区无效")
-	}
-	if _, err := cron.ParseStandard(j.CronExpr); err != nil {
+	// 保留兼容字段，但所有任务均以系统时区为准。
+	j.Timezone = settings.CronTimezone
+	if _, err := scheduler.ParseCron(j.CronExpr, j.Timezone); err != nil {
 		return invalid("Cron 表达式无效")
 	}
 	if j.TimeoutSec < 1 || j.TimeoutSec > maxTaskTimeout {
@@ -397,7 +404,11 @@ func (s *Service) Run(ctx context.Context, jobID, trigger string) (*db.RemoteRun
 	}
 	r := &db.RemoteRun{ID: crypto.NewULID(), JobID: j.ID, JobName: j.Name, HostID: j.HostID, Trigger: trigger, Status: "running", StartedAt: time.Now().UTC(), Spools: map[string]string{}, Archives: make([]db.RemoteArchive, len(j.Directories))}
 	r.Progress = &db.RemoteRunProgress{Stage: "queued"}
-	loc, err := time.LoadLocation(j.Timezone)
+	settings, err := s.store.GetSystemSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	loc, err := config.CronLocation(settings.CronTimezone)
 	if err != nil {
 		return nil, err
 	}

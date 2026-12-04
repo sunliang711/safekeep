@@ -109,7 +109,24 @@ func TestRemoteAdminAPIProtectsPrivateKeys(t *testing.T) {
 		{name: "Paused", timezone: "Asia/Singapore", enabled: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			payload := remoteJobDTO{ID: jobID, Name: "schedule-test", HostID: host.ID, Directories: []db.RemoteDirectory{{Path: "/var/lib/data"}}, UpstreamIDs: []string{upstream.ID}, ParentPath: "vm001", CronExpr: "0 2 * * *", Timezone: tc.timezone, Enabled: tc.enabled, TimeoutSec: 3600}
+			settings, err := env.store.GetSystemSettings(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			settings.CronTimezone = tc.timezone
+			if response := request(http.MethodPut, "/admin/api/v1/settings", settings); response.Code != http.StatusOK {
+				t.Fatalf("save system timezone failed: %s", response.Body.String())
+			}
+			if jobID != "" {
+				response := request(http.MethodGet, "/admin/api/v1/remote-backups/jobs", nil)
+				var previous struct {
+					Items []remoteJobResponse `json:"items"`
+				}
+				if err := json.Unmarshal(response.Body.Bytes(), &previous); err != nil || len(previous.Items) != 1 || previous.Items[0].Timezone != tc.timezone {
+					t.Fatalf("existing job did not inherit system timezone: %s", response.Body.String())
+				}
+			}
+			payload := remoteJobDTO{ID: jobID, Name: "schedule-test", HostID: host.ID, Directories: []db.RemoteDirectory{{Path: "/var/lib/data"}}, UpstreamIDs: []string{upstream.ID}, ParentPath: "vm001", CronExpr: "0 2 * * *", Timezone: "Pacific/Honolulu", Enabled: tc.enabled, TimeoutSec: 3600}
 			method, path := http.MethodPost, "/admin/api/v1/remote-backups/jobs"
 			if jobID != "" {
 				method, path = http.MethodPut, path+"/"+jobID
@@ -134,6 +151,9 @@ func TestRemoteAdminAPIProtectsPrivateKeys(t *testing.T) {
 				t.Fatalf("list jobs failed: %s", listed.Body.String())
 			}
 			for _, result := range []remoteJobResponse{job, out.Items[0]} {
+				if result.Timezone != tc.timezone {
+					t.Fatalf("job timezone overrides system settings: %s", result.Timezone)
+				}
 				if !tc.enabled {
 					if result.NextRunAt != nil {
 						t.Fatal("paused job returned a next execution time")
@@ -152,7 +172,7 @@ func TestRemoteAdminAPIProtectsPrivateKeys(t *testing.T) {
 					t.Fatalf("next execution does not match daily 02:00 in %s: %s", tc.timezone, local)
 				}
 			}
-			preview := request(http.MethodPost, "/admin/api/v1/cron-jobs/preview", map[string]string{"schedule": "CRON_TZ=" + tc.timezone + " 0 2 * * *"})
+			preview := request(http.MethodPost, "/admin/api/v1/cron-jobs/preview", map[string]string{"schedule": "0 2 * * *"})
 			var upcoming struct {
 				NextRuns []time.Time `json:"next_runs"`
 			}

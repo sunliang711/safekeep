@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/robfig/cron/v3"
 	"golang.org/x/crypto/ssh"
 	"safekeep/internal/audit"
 	"safekeep/internal/backup"
@@ -312,7 +313,7 @@ func TestRemoteBackupAndRetry(t *testing.T) {
 		if a.SHA256 == "" || a.Size == 0 {
 			t.Fatalf("missing archive integrity data: %+v", a)
 		}
-		if !strings.HasPrefix(a.Uploads[0].RemotePath, "vm001/"+done.StartedAt.In(mustLocation(t, "Asia/Singapore")).Format("2006/01")+"/") {
+		if !strings.HasPrefix(a.Uploads[0].RemotePath, "vm001/"+done.StartedAt.UTC().Format("2006/01")+"/") {
 			t.Fatal("wrong destination path")
 		}
 	}
@@ -430,7 +431,7 @@ func TestJobValidationAndRestartRecovery(t *testing.T) {
 	f := setupFixture(t)
 	ctx := context.Background()
 	j := f.job(t, db.RemoteDirectory{Path: "/var/lib/mysql"})
-	for _, mutate := range []func(*db.RemoteJob){func(j *db.RemoteJob) { j.ParentPath = "../bad" }, func(j *db.RemoteJob) { j.CronExpr = "bad" }, func(j *db.RemoteJob) { j.Timezone = "invalid" }, func(j *db.RemoteJob) { j.Directories[0].Path = "relative" }, func(j *db.RemoteJob) { j.UpstreamIDs = []string{"missing"} }} {
+	for _, mutate := range []func(*db.RemoteJob){func(j *db.RemoteJob) { j.ParentPath = "../bad" }, func(j *db.RemoteJob) { j.CronExpr = "bad" }, func(j *db.RemoteJob) { j.CronExpr = "0 2 * *" }, func(j *db.RemoteJob) { j.Directories[0].Path = "relative" }, func(j *db.RemoteJob) { j.UpstreamIDs = []string{"missing"} }} {
 		copy := *j
 		copy.Directories = append([]db.RemoteDirectory(nil), j.Directories...)
 		mutate(&copy)
@@ -460,6 +461,46 @@ func TestJobValidationAndRestartRecovery(t *testing.T) {
 	}
 	if _, err := f.store.GetRemoteRun(ctx, r.ID); err != nil {
 		t.Fatal("deleting job removed history")
+	}
+}
+
+func TestReloadUsesSystemTimezone(t *testing.T) {
+	f := setupFixture(t)
+	ctx := context.Background()
+	j := f.job(t, db.RemoteDirectory{Path: "/var/lib/mysql"})
+	j.Enabled = true
+	if err := f.s.SaveJob(ctx, j); err != nil {
+		t.Fatal(err)
+	}
+	// 模拟数据库仍保留旧任务时区，重载必须以系统配置为准。
+	j.Timezone = "Pacific/Honolulu"
+	if err := f.store.SaveRemoteJob(ctx, j); err != nil {
+		t.Fatal(err)
+	}
+	for _, timezone := range []string{"Asia/Singapore", "America/New_York", "Asia/Kathmandu", "UTC"} {
+		settings, err := f.store.GetSystemSettings(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		settings.CronTimezone = timezone
+		if err := f.store.UpdateSystemSettings(ctx, settings, "test"); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.s.Reload(ctx); err != nil {
+			t.Fatal(err)
+		}
+		f.s.mu.Lock()
+		entries := append([]cron.EntryID(nil), f.s.entries...)
+		f.s.mu.Unlock()
+		if len(entries) != 1 {
+			t.Fatalf("expected one backup schedule, got %d", len(entries))
+		}
+		entry := f.s.cron.Entry(entries[0])
+		loc := mustLocation(t, timezone)
+		next := entry.Next.In(loc)
+		if next.Hour() != 2 || next.Minute() != 0 {
+			t.Fatalf("reload ignored %s: %s", timezone, next)
+		}
 	}
 }
 

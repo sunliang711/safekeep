@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
+	_ "time/tzdata"
 
 	"github.com/BurntSushi/toml"
 
@@ -50,6 +52,7 @@ type FileConfig struct {
 
 // SystemSettings holds dynamic runtime settings managed via the Web UI and stored in SQLite.
 type SystemSettings struct {
+	CronTimezone           string `json:"cron_timezone"`
 	SpoolDir               string `json:"spool_dir"`
 	MaxFileSizeBytes       int64  `json:"max_file_size_bytes"`
 	DailyTrafficLimitBytes int64  `json:"daily_traffic_limit_bytes"`
@@ -63,6 +66,7 @@ type SystemSettings struct {
 // DefaultSystemSettings returns sensible out-of-the-box settings for the given data directory.
 func DefaultSystemSettings(dataDir string) SystemSettings {
 	return SystemSettings{
+		CronTimezone:           "UTC",
 		SpoolDir:               filepath.Join(dataDir, "spool"),
 		MaxFileSizeBytes:       100 * 1024 * 1024,       // 100 MiB
 		DailyTrafficLimitBytes: 1024 * 1024 * 1024,      // 1 GiB
@@ -72,6 +76,18 @@ func DefaultSystemSettings(dataDir string) SystemSettings {
 		MaxRetryAttempts:       3,
 		PublicBaseURL:          DefaultPublicBaseURL,
 	}
+}
+
+// CronLocation 校验明确的 IANA 时区，避免随运行服务器的本地时区变化。
+func CronLocation(timezone string) (*time.Location, error) {
+	if timezone == "" || timezone == "Local" {
+		return nil, errors.New("cron_timezone must be a valid IANA timezone, for example UTC or Asia/Singapore")
+	}
+	loc, err := time.LoadLocation(timezone)
+	if err != nil {
+		return nil, fmt.Errorf("invalid cron_timezone: %w", err)
+	}
+	return loc, nil
 }
 
 // Load resolves configuration with precedence:

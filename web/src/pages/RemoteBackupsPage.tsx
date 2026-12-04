@@ -20,6 +20,7 @@ export function RemoteBackupsPage() {
   const toast = useToast()
   const [hosts, setHosts] = useState<RemoteHost[]>([])
   const [jobs, setJobs] = useState<RemoteJob[]>([])
+  const [timezone, setTimezone] = useState('UTC')
   const [runs, setRuns] = useState<RemoteRun[]>([])
   const [upstreams, setUpstreams] = useState<Upstream[]>([])
   const [tab, setTab] = useState<'jobs' | 'hosts' | 'runs'>('jobs')
@@ -38,7 +39,7 @@ export function RemoteBackupsPage() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const detail = runs.find(run => run.id === detailID)
-  const previewSchedule = jobForm ? `CRON_TZ=${jobForm.timezone.trim()} ${jobForm.cron_expr.trim()}` : ''
+  const previewSchedule = jobForm ? jobForm.cron_expr.trim() : ''
   const previewLoading = !!jobForm && (preview.schedule !== previewSchedule || preview.loading)
   const previewError = preview.schedule === previewSchedule ? preview.error : ''
   const previewTimes = preview.schedule === previewSchedule ? preview.times : []
@@ -53,6 +54,7 @@ export function RemoteBackupsPage() {
     try {
       const [h, j, r, u] = await Promise.all([api.listRemoteHosts(), api.listRemoteJobs(), api.listRemoteRuns(), api.listUpstreams()])
       setHosts(h.items); setJobs(j.items); setUpstreams(u.items)
+      setTimezone(j.timezone)
       if (runSeq === runRequestSeq.current) setRuns(previous => {
         const selected = previous.find(run => run.id === detailID)
         return selected && !r.items.some(run => run.id === selected.id) ? [...r.items, selected] : r.items
@@ -64,21 +66,24 @@ export function RemoteBackupsPage() {
     if (!jobs.some(job => job.enabled)) return
     const timer = window.setInterval(() => {
       if (isReauthenticating()) return
-      void api.listRemoteJobs().then(j => setJobs(j.items)).catch(() => {})
+      void api.listRemoteJobs().then(j => { setJobs(j.items); setTimezone(j.timezone) }).catch(() => {})
     }, 30000)
     return () => window.clearInterval(timer)
   }, [jobs.some(job => job.enabled)])
   useEffect(() => {
     if (!jobForm) return
     let cancelled = false
-    const validationError = !jobForm.cron_expr.trim() ? t('cron.errEmptyExpr') : !jobForm.timezone.trim() ? t('remote.invalidTimezone') : ''
+    const validationError = !jobForm.cron_expr.trim() ? t('cron.errEmptyExpr') : ''
     setPreview({ schedule: previewSchedule, times: [], error: validationError, loading: !validationError })
     if (validationError) return
     // 防抖预览并丢弃过期响应，确保切换表达式或时区后只显示当前计划。
     const timer = window.setTimeout(async () => {
       try {
         const result = await api.previewCronSchedule(previewSchedule)
-        if (!cancelled) setPreview({ schedule: previewSchedule, times: result.next_runs || [], error: '', loading: false })
+        if (!cancelled) {
+          setPreview({ schedule: previewSchedule, times: result.next_runs || [], error: '', loading: false })
+          setTimezone(result.timezone)
+        }
       } catch (e: any) {
         if (!cancelled) setPreview({ schedule: previewSchedule, times: [], error: e.message || t('cron.errInvalidExpr'), loading: false })
       }
@@ -122,7 +127,7 @@ export function RemoteBackupsPage() {
   const newJob = () => {
     setError('')
     setPreset('0 0 * * *')
-    setJobForm({ name: '', host_id: hosts[0]?.id || '', directories: [{ path: '', excludes: [] }], upstream_ids: [], parent_path: hosts[0]?.name || '', cron_expr: '0 0 * * *', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', enabled: true, timeout_sec: 3600 })
+    setJobForm({ name: '', host_id: hosts[0]?.id || '', directories: [{ path: '', excludes: [] }], upstream_ids: [], parent_path: hosts[0]?.name || '', cron_expr: '0 0 * * *', timezone, enabled: true, timeout_sec: 3600 })
   }
   const field = (label: string, input: React.ReactNode) => <label className="block text-sm font-medium space-y-2"><span>{label}</span>{input}</label>
   const hostName = (id: string) => hosts.find(host => host.id === id)?.name || id
@@ -130,7 +135,7 @@ export function RemoteBackupsPage() {
 
   return <div className="space-y-6">
     <div className="flex flex-wrap items-center justify-between gap-4">
-      <div><h1 className="text-2xl font-semibold flex items-center gap-3"><Server className="w-6 h-6 text-indigo-500" />{t('nav.remoteBackups')}</h1><p className="text-sm text-slate-500 mt-2">{t('remote.subtitle')}</p></div>
+      <div><h1 className="text-2xl font-semibold flex items-center gap-3"><Server className="w-6 h-6 text-indigo-500" />{t('nav.remoteBackups')}</h1><p className="text-sm text-slate-500 mt-2">{t('remote.subtitle')}</p><p className="text-xs text-slate-500 mt-1">{t('cron.timezone', { timezone })}</p></div>
       <button className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50" onClick={() => void load()}><RefreshCw className="w-4 h-4" />{t('common.refresh')}</button>
     </div>
     <div className="flex flex-wrap gap-2" role="tablist" aria-label={t('nav.remoteBackups')}>
@@ -168,12 +173,12 @@ export function RemoteBackupsPage() {
           {runs.find(run => run.job_id === job.id && run.status === 'running') && <RemoteRunProgress run={runs.find(run => run.job_id === job.id && run.status === 'running')!} compact />}
           <div className="text-sm space-y-1">{job.directories.map(dir => <p key={dir.path} className="font-mono break-all">{dir.path}</p>)}</div>
           <p className="text-xs text-slate-500 break-all">{t('remote.destination')}: {job.parent_path}/YYYY/MM/ · {job.upstream_ids.map(id => upstreams.find(u => u.id === id)?.name || id).join(', ')}</p>
-          {(() => { const last = runs.find(run => run.job_id === job.id); return last ? <button className="text-sm text-indigo-500 flex items-center gap-2" onClick={() => { setDetailID(last.id); setTab('runs') }}><StatusBadge value={last.status} />{formatTime(last.started_at)}</button> : null })()}
+          {(() => { const last = runs.find(run => run.job_id === job.id); return last ? <button className="text-sm text-indigo-500 flex items-center gap-2" onClick={() => { setDetailID(last.id); setTab('runs') }}><StatusBadge value={last.status} />{formatTime(last.started_at, lang, timezone)}</button> : null })()}
         </div>)}
       </div>}
       {tab === 'runs' && <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
         <table className="w-full text-sm text-left"><thead><tr className="border-b border-slate-200 dark:border-slate-700">{[t('remote.jobName'), t('remote.startedAt'), t('remote.result'), t('remote.directories'), t('common.details')].map(label => <th key={label} className="p-4 font-medium">{label}</th>)}</tr></thead><tbody>
-          {runs.map(run => <tr key={run.id} className="border-b border-slate-100 dark:border-slate-800"><td className="p-4">{run.job_name}</td><td className="p-4 whitespace-nowrap">{formatTime(run.started_at)}</td><td className="p-4 space-y-2"><StatusBadge value={run.status} />{run.status === 'running' && <RemoteRunProgress run={run} compact />}</td><td className="p-4">{run.archives.length}</td><td className="p-4"><button className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50" onClick={() => setDetailID(run.id)}>{t('common.details')}</button></td></tr>)}
+          {runs.map(run => <tr key={run.id} className="border-b border-slate-100 dark:border-slate-800"><td className="p-4">{run.job_name}</td><td className="p-4 whitespace-nowrap">{formatTime(run.started_at, lang, timezone)}</td><td className="p-4 space-y-2"><StatusBadge value={run.status} />{run.status === 'running' && <RemoteRunProgress run={run} compact />}</td><td className="p-4">{run.archives.length}</td><td className="p-4"><button className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50" onClick={() => setDetailID(run.id)}>{t('common.details')}</button></td></tr>)}
           {!runs.length && <tr><td colSpan={5} className="p-10 text-center text-slate-500">{t('remote.emptyRuns')}</td></tr>}
         </tbody></table>
         {runPollError && <p role="alert" className="p-4 text-sm text-amber-600">{t('remote.progress.refreshFailed')}</p>}
@@ -211,15 +216,15 @@ export function RemoteBackupsPage() {
         <fieldset><legend className="font-medium text-sm mb-2">{t('remote.upstreams')}</legend><div className="flex flex-wrap gap-4">{upstreams.filter(u => u.enabled).map(upstream => <label className="flex items-center gap-2 text-sm" key={upstream.id}><input type="checkbox" checked={jobForm.upstream_ids.includes(upstream.id)} onChange={e => setJobForm({ ...jobForm, upstream_ids: e.target.checked ? [...jobForm.upstream_ids, upstream.id] : jobForm.upstream_ids.filter(id => id !== upstream.id) })} />{upstream.name}</label>)}</div>{!upstreams.some(u => u.enabled) && <p className="text-sm text-amber-600">{t('remote.noUpstreams')}</p>}</fieldset>
         <div className="grid sm:grid-cols-2 gap-4">
           {field(t('cron.fieldSchedule'), <select className="border rounded-lg px-3 py-2 bg-white dark:bg-slate-900 w-full" value={preset} onChange={e => { setPreset(e.target.value); if (e.target.value !== 'custom') setJobForm({ ...jobForm, cron_expr: e.target.value }) }}>{CRON_PRESETS.map(option => <option key={option.value} value={option.value}>{formatCronPresetLabel(option, t(option.labelKey), lang)}</option>)}</select>)}
-          {field(t('remote.timezone'), <input className="border rounded-lg px-3 py-2 bg-white dark:bg-slate-900 w-full" required value={jobForm.timezone} onChange={e => setJobForm({ ...jobForm, timezone: e.target.value })} placeholder="Asia/Singapore" />)}
+          {field(t('remote.timezone'), <div className="text-sm py-2">{t('cron.timezone', { timezone })}</div>)}
         </div>
         {preset === 'custom' && <div>
           {field(t('remote.schedule'), <input className={`border rounded-lg px-3 py-2 bg-white dark:bg-slate-900 w-full font-mono ${previewError ? 'border-rose-400' : ''}`} required value={jobForm.cron_expr} onChange={e => setJobForm({ ...jobForm, cron_expr: e.target.value })} aria-invalid={!!previewError} />)}
           <p className="text-xs text-slate-400 mt-1">{t('cron.fieldExprHint')}<span className="font-mono">0 0 * * *</span></p>
         </div>}
         <div aria-live="polite" aria-busy={previewLoading}>
-          <div className="flex flex-wrap items-center gap-2 mb-2"><span className="text-sm font-medium">{t('cron.nextRuns')}</span><span className="text-xs text-slate-500">{jobForm.timezone}</span>{previewLoading && <Loader2 className="w-3 h-3 animate-spin text-slate-400" />}</div>
-          {previewError ? <p role="alert" className="text-xs text-rose-500">{previewError}</p> : <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 px-3 py-2 space-y-1">{previewTimes.length ? previewTimes.map(raw => <div key={raw} className="text-xs font-mono text-slate-500 dark:text-slate-400">{scheduleTime(raw, jobForm.timezone.trim())}</div>) : <p className="text-xs text-slate-400">{previewLoading ? t('common.loading') : '—'}</p>}</div>}
+          <div className="flex flex-wrap items-center gap-2 mb-2"><span className="text-sm font-medium">{t('cron.nextRuns')}</span><span className="text-xs text-slate-500">{timezone}</span>{previewLoading && <Loader2 className="w-3 h-3 animate-spin text-slate-400" />}</div>
+          {previewError ? <p role="alert" className="text-xs text-rose-500">{previewError}</p> : <div className="rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 px-3 py-2 space-y-1">{previewTimes.length ? previewTimes.map(raw => <div key={raw} className="text-xs font-mono text-slate-500 dark:text-slate-400">{scheduleTime(raw, timezone)}</div>) : <p className="text-xs text-slate-400">{previewLoading ? t('common.loading') : '—'}</p>}</div>}
           {!jobForm.enabled && <p className="text-xs text-slate-500 mt-1">{t('remote.pausedPreview')}</p>}
         </div>
         {field(t('remote.timeout'), <input className="border rounded-lg px-3 py-2 bg-white dark:bg-slate-900 w-full" type="number" min="1" max="86400" required value={jobForm.timeout_sec} onChange={e => setJobForm({ ...jobForm, timeout_sec: Number(e.target.value) })} />)}
@@ -230,7 +235,7 @@ export function RemoteBackupsPage() {
       </form>
     </Modal>}
     {detail && <Modal title={t('remote.runDetail')} size="xl" busy={busy} onClose={() => setDetailID(null)}>
-      <div className="p-6 space-y-4 bg-white dark:bg-slate-900 rounded-2xl max-h-[calc(100dvh-40px)] overflow-y-auto"><div className="flex flex-wrap gap-3 items-center"><h2 className="text-lg font-semibold">{detail.job_name}</h2><StatusBadge value={detail.status} /></div><p className="font-mono text-xs break-all">{detail.id}</p><p className="text-sm text-slate-500">{formatTime(detail.started_at)} → {formatTime(detail.finished_at)}</p>
+      <div className="p-6 space-y-4 bg-white dark:bg-slate-900 rounded-2xl max-h-[calc(100dvh-40px)] overflow-y-auto"><div className="flex flex-wrap gap-3 items-center"><h2 className="text-lg font-semibold">{detail.job_name}</h2><StatusBadge value={detail.status} /></div><p className="font-mono text-xs break-all">{detail.id}</p><p className="text-sm text-slate-500">{formatTime(detail.started_at, lang, timezone)} → {formatTime(detail.finished_at, lang, timezone)}</p>
         <RemoteRunProgress run={detail} />
         {runPollError && detail.status === 'running' && <p role="alert" className="text-sm text-amber-600">{t('remote.progress.refreshFailed')}</p>}
         {detail.error && <p role="alert" className="text-sm text-rose-500 break-words">{detail.error}</p>}

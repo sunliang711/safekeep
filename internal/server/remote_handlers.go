@@ -25,11 +25,12 @@ type remoteJobResponse struct {
 	NextRunAt *time.Time `json:"next_run_at,omitempty"`
 }
 
-func newRemoteJobResponse(j db.RemoteJob) remoteJobResponse {
+func newRemoteJobResponse(j db.RemoteJob, timezone string) remoteJobResponse {
+	j.Timezone = timezone
 	out := remoteJobResponse{remoteJobDTO: remoteJobDTO(j)}
 	// 与实际调度使用相同的时区，暂停任务不返回下次执行时间。
 	if j.Enabled {
-		if next, err := scheduler.PreviewCron("CRON_TZ="+j.Timezone+" "+j.CronExpr, 1); err == nil && len(next) > 0 {
+		if next, err := scheduler.PreviewCron(j.CronExpr, 1, timezone); err == nil && len(next) > 0 {
 			out.NextRunAt = &next[0]
 		}
 	}
@@ -165,6 +166,11 @@ func (s *Server) handleCheckRemoteHost(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleListRemoteJobs(w http.ResponseWriter, r *http.Request) {
+	settings, err := s.store.GetSystemSettings(r.Context())
+	if err != nil {
+		s.remoteError(w, err)
+		return
+	}
 	list, err := s.store.ListRemoteJobs(r.Context())
 	if err != nil {
 		s.remoteError(w, err)
@@ -172,9 +178,9 @@ func (s *Server) handleListRemoteJobs(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]remoteJobResponse, 0, len(list))
 	for _, j := range list {
-		items = append(items, newRemoteJobResponse(j))
+		items = append(items, newRemoteJobResponse(j, settings.CronTimezone))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "timezone": settings.CronTimezone})
 }
 
 func (s *Server) handleSaveRemoteJob(w http.ResponseWriter, r *http.Request) {
@@ -194,7 +200,7 @@ func (s *Server) handleSaveRemoteJob(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodPost {
 		status = http.StatusCreated
 	}
-	writeJSON(w, status, newRemoteJobResponse(model))
+	writeJSON(w, status, newRemoteJobResponse(model, model.Timezone))
 }
 
 func (s *Server) handleDeleteRemoteJob(w http.ResponseWriter, r *http.Request) {

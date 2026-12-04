@@ -6,6 +6,25 @@ import (
 	"testing"
 )
 
+func TestCronLocation(t *testing.T) {
+	if got := DefaultSystemSettings(t.TempDir()).CronTimezone; got != "UTC" {
+		t.Fatalf("default timezone = %q", got)
+	}
+	for _, timezone := range []string{"UTC", "Asia/Singapore", "America/New_York", "Europe/London", "Asia/Kathmandu", "Australia/Lord_Howe", "Etc/GMT+5"} {
+		t.Run(timezone, func(t *testing.T) {
+			loc, err := CronLocation(timezone)
+			if err != nil || loc.String() != timezone {
+				t.Fatalf("timezone rejected: %v", err)
+			}
+		})
+	}
+	for _, timezone := range []string{"", "Local", "Invalid/Timezone", "../UTC", "UTC 0 2 * * *"} {
+		if _, err := CronLocation(timezone); err == nil {
+			t.Fatalf("invalid timezone accepted: %q", timezone)
+		}
+	}
+}
+
 func TestLoadTOMLAndEnvOverrides(t *testing.T) {
 	dir := t.TempDir()
 	cfgFile := filepath.Join(dir, "config.toml")

@@ -175,6 +175,7 @@ export const CronPage: React.FC = () => {
   const { t, lang } = useI18n()
   const [loading, setLoading] = useState(true)
   const [jobs, setJobs] = useState<CronJob[]>([])
+  const [timezone, setTimezone] = useState('UTC')
   const [clients, setClients] = useState<Client[]>([])
   const [runningId, setRunningId] = useState<string | null>(null)
   const [togglingId, setTogglingId] = useState<string | null>(null)
@@ -215,6 +216,7 @@ export const CronPage: React.FC = () => {
     try {
       const [jobsRes, clientsRes] = await Promise.all([api.listCronJobs(), api.listClients()])
       setJobs(jobsRes.items || [])
+      setTimezone(jobsRes.timezone)
       setClients(clientsRes.items || [])
     } catch (err: any) {
       toast.error(t('cron.loadError', { error: err.message }))
@@ -269,6 +271,7 @@ export const CronPage: React.FC = () => {
         const res = await api.previewCronSchedule(expr)
         if (previewSeq.current !== seq) return
         setPreviewRaw(res.next_runs || [])
+        setTimezone(res.timezone)
         setPreviewError('')
       } catch (err: any) {
         if (previewSeq.current !== seq) return
@@ -510,6 +513,7 @@ export const CronPage: React.FC = () => {
       <div>
         <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100">{t('cron.title')}</h1>
         <p className="text-sm text-slate-500 dark:text-slate-400">{t('cron.subtitle')}</p>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{t('cron.timezone', { timezone })}</p>
       </div>
 
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
@@ -557,7 +561,7 @@ export const CronPage: React.FC = () => {
                     </code>
                   </td>
                   <td className="px-4 py-3.5 align-top text-xs text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                    {nextTime ? formatTime(nextTime, lang) : <span className="text-slate-400">—</span>}
+                    {nextTime ? formatTime(nextTime, lang, timezone) : <span className="text-slate-400">—</span>}
                   </td>
                   <td className="px-4 py-3.5 align-top text-xs">
                     {!j.last_run_at ? (
@@ -566,7 +570,7 @@ export const CronPage: React.FC = () => {
                       <div className="space-y-1">
                         <div className="flex items-center gap-2 whitespace-nowrap">
                           <StatusBadge value={j.last_status} />
-                          <span className="text-slate-600 dark:text-slate-300">{formatTime(j.last_run_at, lang)}</span>
+                          <span className="text-slate-600 dark:text-slate-300">{formatTime(j.last_run_at, lang, timezone)}</span>
                         </div>
                         {j.last_summary && (
                           <div className="text-[11px] text-slate-400 max-w-[240px] truncate" title={j.last_summary}>
@@ -696,7 +700,7 @@ export const CronPage: React.FC = () => {
 
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <span className="text-xs font-medium text-slate-700 dark:text-slate-300">{t('cron.nextRuns')}</span>
+                <span className="text-xs font-medium text-slate-700 dark:text-slate-300">{t('cron.nextRuns')} · {timezone}</span>
                 {previewLoading && <Loader2 className="w-3 h-3 animate-spin text-slate-400" />}
               </div>
               {previewError ? (
@@ -706,7 +710,7 @@ export const CronPage: React.FC = () => {
                   {previewRaw.length > 0 ? (
                     previewRaw.map((rawTime) => (
                       <div key={rawTime} className="text-xs font-mono text-slate-500 dark:text-slate-400">
-                        {formatTime(rawTime, lang)}
+                        {formatTime(rawTime, lang, timezone)}
                       </div>
                     ))
                   ) : (
@@ -1148,7 +1152,7 @@ export const CronPage: React.FC = () => {
                   <div key={r.id} className="py-3 first:pt-0">
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <StatusBadge value={r.status} />
-                      <span className="text-slate-800 dark:text-slate-100">{formatTime(r.started_at, lang)}</span>
+                      <span className="text-slate-800 dark:text-slate-100">{formatTime(r.started_at, lang, timezone)}</span>
                       <span className="text-slate-400">
                         {r.trigger_type === 'manual' ? t('cron.triggerManual', { by: r.triggered_by }) : t('cron.triggerScheduled')}
                       </span>

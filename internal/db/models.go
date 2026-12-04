@@ -140,6 +140,7 @@ type AuditLog struct {
 }
 
 type CronJob struct {
+	Timezone        string      `json:"timezone,omitempty"`
 	ID              string      `json:"id"`
 	JobKey          string      `json:"job_key"`
 	Name            string      `json:"name"`

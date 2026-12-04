@@ -128,6 +128,7 @@ export interface BackupTask {
 }
 
 export interface CronJob {
+  timezone: string;
   id: string;
   job_key: string;
   name: string;
@@ -175,6 +176,7 @@ export interface AuditLog {
 }
 
 export interface SystemSettings {
+  cron_timezone: string;
   spool_dir: string;
   max_file_size_bytes: number;
   daily_traffic_limit_bytes: number;

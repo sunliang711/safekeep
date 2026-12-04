@@ -148,12 +148,13 @@ func (s *Server) handleAdminDownloadTask(w http.ResponseWriter, r *http.Request)
 
 // --- Cron Jobs ---
 
-func sanitizeCronJobDTO(j db.CronJob) db.CronJob {
+func sanitizeCronJobDTO(j db.CronJob, timezone string) db.CronJob {
+	j.Timezone = timezone
 	j.DefaultSchedule = scheduler.DefaultScheduleFor(j.JobKey)
 	if j.TimeoutSec <= 0 {
 		j.TimeoutSec = scheduler.DefaultTimeoutFor(j.JobKey)
 	}
-	if next, err := scheduler.PreviewCron(j.CronExpr, 5); err == nil {
+	if next, err := scheduler.PreviewCron(j.CronExpr, 5, timezone); err == nil {
 		j.NextRuns = next
 	} else {
 		j.NextRuns = []time.Time{}
@@ -177,24 +178,34 @@ func (s *Server) handlePreviewCronSchedule(w http.ResponseWriter, r *http.Reques
 	if expr == "" {
 		expr = strings.TrimSpace(req.CronExpr)
 	}
-	times, err := scheduler.PreviewCron(expr, 5)
+	settings, err := s.store.GetSystemSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "get_failed", err.Error())
+		return
+	}
+	times, err := scheduler.PreviewCron(expr, 5, settings.CronTimezone)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_cron", fmt.Sprintf("cron 表达式无效：%v", err))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"next_runs": times})
+	writeJSON(w, http.StatusOK, map[string]any{"next_runs": times, "timezone": settings.CronTimezone})
 }
 
 func (s *Server) handleListCronJobs(w http.ResponseWriter, r *http.Request) {
+	settings, err := s.store.GetSystemSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "get_failed", err.Error())
+		return
+	}
 	jobs, err := s.store.ListCronJobs(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "list_failed", err.Error())
 		return
 	}
 	for i := range jobs {
-		jobs[i] = sanitizeCronJobDTO(jobs[i])
+		jobs[i] = sanitizeCronJobDTO(jobs[i], settings.CronTimezone)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": jobs})
+	writeJSON(w, http.StatusOK, map[string]any{"items": jobs, "timezone": settings.CronTimezone})
 }
 
 func (s *Server) handleRevealCronJobSecrets(w http.ResponseWriter, r *http.Request) {
@@ -326,7 +337,12 @@ func (s *Server) handleUpdateCronJob(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "updated"})
 		return
 	}
-	writeJSON(w, http.StatusOK, sanitizeCronJobDTO(*job))
+	settings, err := s.store.GetSystemSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "get_failed", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, sanitizeCronJobDTO(*job, settings.CronTimezone))
 }
 
 func (s *Server) handleRunCronJob(w http.ResponseWriter, r *http.Request) {
@@ -445,7 +461,13 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	admin := currentAdmin(r)
-	var settings config.SystemSettings
+	current, err := s.store.GetSystemSettings(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "get_failed", err.Error())
+		return
+	}
+	// 兼容尚未携带时区字段的客户端，保留已保存的时区。
+	settings := config.SystemSettings{CronTimezone: current.CronTimezone}
 	if err := json.NewDecoder(r.Body).Decode(&settings); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_json", err.Error())
 		return
@@ -456,6 +478,11 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if filepath.Clean(settings.SpoolDir) == filepath.Clean(s.store.DataDir()) {
 		writeError(w, http.StatusBadRequest, "invalid_spool_dir", "spool_dir must be a dedicated subdirectory, not the root data_dir")
+		return
+	}
+	settings.CronTimezone = strings.TrimSpace(settings.CronTimezone)
+	if _, err := config.CronLocation(settings.CronTimezone); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_timezone", err.Error())
 		return
 	}
 	if err := s.store.UpdateSystemSettings(r.Context(), settings, admin.Username); err != nil {
@@ -473,6 +500,23 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		RequestID:    middleware.GetReqID(r.Context()),
 		Detail:       settings,
 	})
+	// 脱离请求取消信号完成重载，避免客户端断开后只更新存储。
+	if settings.CronTimezone != current.CronTimezone {
+		if s.sched != nil {
+			if err := s.sched.ReloadAll(context.WithoutCancel(r.Context())); err != nil {
+				s.logger.Error("reload cron after settings update failed", "err", err)
+				writeError(w, http.StatusInternalServerError, "reload_failed", "settings saved but cron reload failed")
+				return
+			}
+		}
+		if s.remoteSvc != nil {
+			if err := s.remoteSvc.Reload(context.WithoutCancel(r.Context())); err != nil {
+				s.logger.Error("reload remote backup after settings update failed", "err", err)
+				writeError(w, http.StatusInternalServerError, "reload_failed", "settings saved but remote backup reload failed")
+				return
+			}
+		}
+	}
 	writeJSON(w, http.StatusOK, settings)
 }
 
