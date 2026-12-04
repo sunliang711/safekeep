@@ -360,6 +360,7 @@ export const zh = {
   'upstreams.directNoProxy': '直连（未启用代理）',
   'upstreams.lastError': '最近错误',
   'upstreams.editConfig': '编辑配置',
+  'upstreams.moreActions': '{name} 的更多操作',
   'upstreams.testing': '测试中...',
   'upstreams.testConnection': '测试连接',
   'upstreams.dropboxOAuthBtn': 'Web OAuth2 授权',

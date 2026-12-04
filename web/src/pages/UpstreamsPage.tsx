@@ -1,6 +1,6 @@
 import { useReadOnly } from '../contexts/PermissionContext'
 import React, { useEffect, useState } from 'react'
-import { CheckCircle2, ChevronRight, Cloud, Copy, Database, Link2, Loader2, Pencil, Plus, Trash2, Upload, Wifi, XCircle } from 'lucide-react'
+import { ArrowUpRight, CheckCircle2, ChevronRight, Cloud, Copy, Database, Ellipsis, Link2, Loader2, Network, Pencil, Plus, Trash2, Upload, Wifi, XCircle } from 'lucide-react'
 import { EmptyState, LoadingState } from '../components/Feedback'
 import { Modal } from '../components/Modal'
 import { AuditSelect } from '../components/AuditFilters'
@@ -86,6 +86,8 @@ export const UpstreamsPage: React.FC = () => {
   const [saving, setSaving] = useState(false)
   const [modalErr, setModalErr] = useState('')
   const [testingId, setTestingId] = useState<string | null>(null)
+  const [openActionsId, setOpenActionsId] = useState<string | null>(null)
+  const [expandedIds, setExpandedIds] = useState<string[]>([])
   const [testingProxy, setTestingProxy] = useState(false)
   const [proxyTargetURL, setProxyTargetURL] = useState('')
   const [proxyTestResult, setProxyTestResult] = useState<{ ok: boolean; text: string } | null>(null)
@@ -120,6 +122,28 @@ export const UpstreamsPage: React.FC = () => {
       window.history.replaceState({}, '', '/upstreams')
     }
   }, [])
+
+  useEffect(() => {
+    if (!openActionsId) return
+    // 更多操作只保留一个打开的菜单，点击外部或按 Esc 时关闭。
+    const closeOutside = (event: PointerEvent) => {
+      if (!(event.target instanceof Element) || event.target.closest('[data-upstream-actions]')?.getAttribute('data-upstream-actions') !== openActionsId) {
+        setOpenActionsId(null)
+      }
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      setOpenActionsId(null)
+      document.getElementById(`upstream-actions-trigger-${openActionsId}`)?.focus()
+    }
+    document.getElementById(`upstream-actions-menu-${openActionsId}`)?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+    document.addEventListener('pointerdown', closeOutside)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [openActionsId])
 
   const openEdit = (u: Upstream) => {
     setModalErr('')
@@ -399,71 +423,123 @@ export const UpstreamsPage: React.FC = () => {
             </div>
           )}
           {items.map((u) => (
-            <article key={u.id} className="min-w-0 flex flex-col gap-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5">
-              <header className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0 flex items-center gap-3">
-                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${u.type === 'r2' ? 'bg-orange-50 dark:bg-orange-500/15 text-orange-700 dark:text-orange-300' : 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300'}`}>
+            <article key={u.id} className="min-w-0 flex flex-col bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800">
+              <header className="flex items-start justify-between gap-2 px-4 pt-4 sm:px-5 sm:pt-5">
+                <div className="min-w-0 flex items-center gap-2.5">
+                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${u.type === 'r2' ? 'bg-orange-50 dark:bg-orange-500/15 text-orange-700 dark:text-orange-300' : 'bg-sky-50 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300'}`}>
                     {React.createElement(providerIcons[u.type], { className: 'w-5 h-5', 'aria-hidden': true })}
                   </span>
                   <div className="min-w-0">
-                    <h2 className="font-semibold text-slate-900 dark:text-slate-100 break-words">{u.name}</h2>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">{providerNames[u.type]}</p>
+                    <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100 [overflow-wrap:anywhere]">{u.name}</h2>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{providerNames[u.type]}</p>
                   </div>
                 </div>
-                <StatusBadge value={u.enabled ? u.last_test_status : 'disabled'} />
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <StatusBadge value={u.enabled ? u.last_test_status : 'disabled'} />
+                  <div className="relative" data-upstream-actions={u.id}
+                    onBlur={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget)) setOpenActionsId((current) => current === u.id ? null : current)
+                    }}
+                    onKeyDown={(e) => {
+                      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+                      e.preventDefault()
+                      if (openActionsId !== u.id) {
+                        setOpenActionsId(u.id)
+                        return
+                      }
+                      const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'))
+                      if (!buttons.length) return
+                      const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
+                      const next = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1 : e.key === 'ArrowDown' ? (index + 1) % buttons.length : (index - 1 + buttons.length) % buttons.length
+                      buttons[next]?.focus()
+                    }}
+                  >
+                    <button type="button" disabled={readOnly}
+                      id={`upstream-actions-trigger-${u.id}`}
+                      aria-label={t('upstreams.moreActions', { name: u.name })}
+                      aria-haspopup="menu"
+                      aria-expanded={openActionsId === u.id}
+                      aria-controls={`upstream-actions-menu-${u.id}`}
+                      onClick={() => setOpenActionsId((current) => current === u.id ? null : u.id)}
+                      className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 disabled:opacity-45"
+                    >
+                      <Ellipsis className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                    {openActionsId === u.id && (
+                      <div id={`upstream-actions-menu-${u.id}`} role="menu" aria-labelledby={`upstream-actions-trigger-${u.id}`}
+                        className="absolute right-0 top-full z-10 mt-1 min-w-max rounded-xl border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-700 dark:bg-slate-900"
+                      >
+                        {u.type === 'dropbox' && (
+                          <button type="button" role="menuitem" disabled={readOnly}
+                            onClick={() => {
+                              setOpenActionsId(null)
+                              handleDropboxOAuth(u.id)
+                            }}
+                            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 disabled:opacity-45"
+                          >
+                            <Link2 className="w-3.5 h-3.5" aria-hidden="true" /> {t('upstreams.dropboxOAuthBtn')}
+                          </button>
+                        )}
+                        <button type="button" role="menuitem" disabled={readOnly}
+                          onClick={() => {
+                            setOpenActionsId(null)
+                            document.getElementById(`upstream-actions-trigger-${u.id}`)?.focus()
+                            handleDelete(u)
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-500/10 disabled:opacity-45"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" /> {t('common.delete')}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
               </header>
 
-              <dl className="grid grid-cols-2 gap-2 text-xs">
-                <div className="min-w-0 rounded-lg bg-slate-50 dark:bg-slate-800/60 px-3 py-2">
-                  <dt className="text-slate-500 dark:text-slate-400">{u.type === 'dropbox' ? t('upstreams.rootPath') : 'Bucket'}</dt>
-                  <dd className="mt-1 font-mono break-all">{u.type === 'dropbox' ? u.config.root_path || '/' : u.config.bucket}</dd>
+              <dl className="space-y-3 px-4 pb-5 pt-5 sm:px-5">
+                <div className="min-w-0">
+                  <dt className="text-xs text-slate-500 dark:text-slate-400">{u.type === 'dropbox' ? t('upstreams.rootPath') : 'Bucket'}</dt>
+                  <dd className="mt-1 font-mono text-lg font-medium text-slate-900 dark:text-slate-100 break-all">{u.type === 'dropbox' ? u.config.root_path || '/' : u.config.bucket}</dd>
                 </div>
-                <div className="min-w-0 rounded-lg bg-slate-50 dark:bg-slate-800/60 px-3 py-2">
-                  <dt className="text-slate-500 dark:text-slate-400">{t('upstreams.networkProxy')}</dt>
-                  <dd className="mt-1 break-words">{u.proxy_enabled ? u.proxy_name || u.proxy_type.toUpperCase() : t('common.direct')}</dd>
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                  <dt className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                    {u.proxy_enabled ? <Network className="w-3.5 h-3.5" aria-hidden="true" /> : <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />}
+                    {t('upstreams.networkProxy')}
+                  </dt>
+                  <dd className="min-w-0 text-slate-700 dark:text-slate-300 [overflow-wrap:anywhere]">{u.proxy_enabled ? u.proxy_name || u.proxy_type.toUpperCase() : t('common.direct')}</dd>
                 </div>
               </dl>
-              {u.last_test_error && <p className="text-xs text-rose-600 dark:text-rose-400 break-all">{t('upstreams.lastError')}: {u.last_test_error}</p>}
+              {u.last_test_error && <p className="px-4 pb-4 text-xs text-rose-600 dark:text-rose-400 break-all sm:px-5">{t('upstreams.lastError')}: {u.last_test_error}</p>}
 
-              <div className="mt-auto flex flex-wrap items-center gap-2">
-                <button disabled={readOnly}
-                  onClick={() => openEdit(u)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-45"
+              <footer className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-3 py-2.5 dark:border-slate-800 sm:px-4">
+                <button type="button"
+                  aria-expanded={expandedIds.includes(u.id)}
+                  aria-controls={`upstream-config-${u.id}`}
+                  onClick={() => setExpandedIds((current) => current.includes(u.id) ? current.filter((id) => id !== u.id) : [...current, u.id])}
+                  className="inline-flex items-center gap-1 rounded-lg px-1 py-1.5 text-xs text-slate-500 hover:text-indigo-700 dark:text-slate-400 dark:hover:text-indigo-300"
                 >
-                  <Pencil className="w-3.5 h-3.5" aria-hidden="true" /> {t('upstreams.editConfig')}
+                  <ChevronRight className={`w-3.5 h-3.5 transition-transform ${expandedIds.includes(u.id) ? 'rotate-90' : ''}`} aria-hidden="true" /> {t('upstreams.configDetails')}
                 </button>
-                <button
-                  onClick={() => handleTest(u.id)}
-                  disabled={readOnly || (testingId === u.id)}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 rounded-lg font-medium"
-                >
-                  <Wifi className="w-3.5 h-3.5" />
-                  {testingId === u.id ? t('upstreams.testing') : t('upstreams.testConnection')}
-                </button>
-                {u.type === 'dropbox' && (
-                  <button disabled={readOnly}
-                    onClick={() => handleDropboxOAuth(u.id)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs bg-sky-50 dark:bg-sky-500/15 hover:bg-sky-100 dark:hover:bg-sky-500/25 text-sky-700 dark:text-sky-300 rounded-lg font-medium"
+                <div className="ml-auto flex flex-wrap items-center gap-1.5">
+                  <button type="button"
+                    onClick={() => handleTest(u.id)}
+                    disabled={readOnly || (testingId === u.id)}
+                    className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs text-slate-500 hover:bg-slate-50 hover:text-indigo-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-indigo-300 disabled:opacity-45"
                   >
-                    <Link2 className="w-3.5 h-3.5" />
-                    {t('upstreams.dropboxOAuthBtn')}
+                    {testingId === u.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Wifi className="w-3.5 h-3.5" aria-hidden="true" />}
+                    {testingId === u.id ? t('upstreams.testing') : t('upstreams.testConnection')}
                   </button>
-                )}
-                <button disabled={readOnly}
-                  onClick={() => handleDelete(u)}
-                  className="ml-auto p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg"
-                  title={t('common.delete')}
-                  aria-label={t('common.delete')}
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
+                  <button type="button" disabled={readOnly}
+                    onClick={() => openEdit(u)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 disabled:opacity-45"
+                  >
+                    <Pencil className="w-3.5 h-3.5" aria-hidden="true" /> {t('common.edit')}
+                  </button>
+                </div>
+              </footer>
 
-              <details className="group text-xs text-slate-600 dark:text-slate-300">
-                <summary className="flex w-fit cursor-pointer list-none items-center gap-1 py-1 text-slate-500 dark:text-slate-400 hover:text-indigo-700 dark:hover:text-indigo-300">
-                  <ChevronRight className="w-3.5 h-3.5 group-open:rotate-90" aria-hidden="true" /> {t('upstreams.configDetails')}
-                </summary>
-                <div className="mt-2 space-y-1 border-t border-slate-200 dark:border-slate-800 pt-2 [overflow-wrap:anywhere]">
+              <div id={`upstream-config-${u.id}`} hidden={!expandedIds.includes(u.id)} className="text-xs text-slate-600 dark:text-slate-300">
+                <div className="space-y-1 border-t border-slate-200 px-4 py-3 dark:border-slate-800 sm:px-5 [overflow-wrap:anywhere]">
                   <div className="break-all">ID: <span className="font-mono">{u.id}</span></div>
                   <div>{t('upstreams.fieldEnabled')}: {t(u.enabled ? 'status.enabled' : 'status.disabled')}</div>
                   {!u.enabled && <div><StatusBadge value={u.last_test_status} /></div>}
@@ -620,7 +696,7 @@ export const UpstreamsPage: React.FC = () => {
                     )}
                   </div>
                 </div>
-              </details>
+              </div>
             </article>
           ))}
         </div>

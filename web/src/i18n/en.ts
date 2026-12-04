@@ -362,6 +362,7 @@ export const en: Record<TranslationKey, string> = {
   'upstreams.directNoProxy': 'Direct (no proxy)',
   'upstreams.lastError': 'Last Error',
   'upstreams.editConfig': 'Edit',
+  'upstreams.moreActions': 'More actions for {name}',
   'upstreams.testing': 'Testing...',
   'upstreams.testConnection': 'Test Connection',
   'upstreams.dropboxOAuthBtn': 'Web OAuth2',
