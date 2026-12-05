@@ -1,6 +1,7 @@
 import { useReadOnly } from '../contexts/PermissionContext'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Plus, RefreshCw, X } from 'lucide-react'
+import { AuditSelect } from '../components/AuditFilters'
 import { LoadingState } from '../components/Feedback'
 import { Drawer } from '../components/Drawer'
 import { useConfirm } from '../components/ConfirmDialog'
@@ -663,18 +664,14 @@ export const CronPage: React.FC = () => {
               <label htmlFor="cron-preset" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 {t('cron.fieldSchedule')}
               </label>
-              <select
+              <AuditSelect
                 id="cron-preset"
+                label={t('cron.fieldSchedule')}
+                variant="form"
                 value={preset}
-                onChange={(e) => handlePresetChange(e.target.value)}
-                className="w-full px-3 py-2 text-xs border rounded-lg bg-white dark:bg-slate-900"
-              >
-                {CRON_PRESETS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {formatCronPresetLabel(opt, t(opt.labelKey), lang)}
-                  </option>
-                ))}
-              </select>
+                onChange={value => handlePresetChange(value)}
+                options={CRON_PRESETS.map(opt => ({ value: opt.value, label: formatCronPresetLabel(opt, t(opt.labelKey), lang) }))}
+              />
             </div>
 
             {preset === 'custom' && (
@@ -869,22 +866,15 @@ export const CronPage: React.FC = () => {
                   <label htmlFor="mb-client" className="block font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                     {t('cron.mb.localClient')}
                   </label>
-                  <select
+                  <AuditSelect
                     id="mb-client"
+                    label={t('cron.mb.localClient')}
+                    variant="form"
                     value={mbForm.client_id}
-                    onChange={(e) => setMbForm({ ...mbForm, client_id: e.target.value })}
-                    className="w-full px-3 py-2 border rounded-lg bg-white dark:bg-slate-900"
-                  >
-                    <option value="">{t('cron.mb.noLocalClient')}</option>
-                    {clients
-                      .filter((c) => c.enabled)
-                      .map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                          {c.has_api_key === false ? t('cron.mb.legacyKeySuffix') : ''}
-                        </option>
-                      ))}
-                  </select>
+                    onChange={value => setMbForm({ ...mbForm, client_id: value })}
+                    options={[{ value: '', label: t('cron.mb.noLocalClient') }, ...clients.filter(c => c.enabled).map(c => ({ value: c.id, label: c.name + (c.has_api_key === false ? t('cron.mb.legacyKeySuffix') : '') }))]}
+                    searchable
+                  />
                   <p className="text-[11px] text-slate-400 mt-1">{t('cron.mb.localClientHint')}</p>
                 </div>
 
@@ -1023,15 +1013,14 @@ export const CronPage: React.FC = () => {
                     <label htmlFor="mb-mode" className="block font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                       {t('cron.mb.mode')}
                     </label>
-                    <select
+                    <AuditSelect
                       id="mb-mode"
+                      label={t('cron.mb.mode')}
+                      variant="form"
                       value={mbForm.mode}
-                      onChange={(e) => setMbForm({ ...mbForm, mode: e.target.value as 'sync' | 'async' })}
-                      className="w-full px-3 py-2 border rounded-lg bg-white dark:bg-slate-900"
-                    >
-                      <option value="sync">{t('cron.mb.modeSync')}</option>
-                      <option value="async">{t('cron.mb.modeAsync')}</option>
-                    </select>
+                      onChange={value => setMbForm({ ...mbForm, mode: value as 'sync' | 'async' })}
+                      options={[{ value: 'sync', label: t('cron.mb.modeSync') }, { value: 'async', label: t('cron.mb.modeAsync') }]}
+                    />
                   </div>
                 </div>
 

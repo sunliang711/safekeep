@@ -43,6 +43,8 @@ export function Modal({ title, onClose, busy = false, dismissible = true, size =
         close.current()
       }
       if (event.key === 'Tab') {
+        // 搜索下拉自行将 Tab 接回表单顺序，避免浮层末尾触发弹窗循环。
+        if (event.target instanceof Element && event.target.closest('.audit-select-search')) return
         // Keep keyboard focus inside the active dialog.
         const elements = focusable()
         const first = elements[0]

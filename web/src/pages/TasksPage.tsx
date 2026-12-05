@@ -582,33 +582,28 @@ export const TasksPage: React.FC<TasksPageProps> = ({ onNavigate }) => {
                     <label htmlFor="tasks-field-1" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">
                       {t('tasks.upload.clientLabel')}
                     </label>
-                    <select
+                    <AuditSelect
                       id="tasks-field-1"
-                      required
+                      label={t('tasks.upload.clientLabel')}
+                      variant="form"
                       value={upClientId}
-                      onChange={(e) => onSelectClient(e.target.value)}
-                      className="w-full px-3 py-1.5 border rounded-lg bg-white dark:bg-slate-900"
-                    >
-                      {clients.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name} {c.path_prefix ? `(/${c.path_prefix})` : ''}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={value => onSelectClient(value)}
+                      options={clients.map(c => ({ value: c.id, label: `${c.name}${c.path_prefix ? ` (/${c.path_prefix})` : ''}` }))}
+                      required searchable
+                    />
                   </div>
                   <div>
                     <label htmlFor="tasks-field-2" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">
                       {t('tasks.upload.modeLabel')}
                     </label>
-                    <select
+                    <AuditSelect
                       id="tasks-field-2"
+                      label={t('tasks.upload.modeLabel')}
+                      variant="form"
                       value={upMode}
-                      onChange={(e) => setUpMode(e.target.value as any)}
-                      className="w-full px-3 py-1.5 border rounded-lg bg-white dark:bg-slate-900"
-                    >
-                      <option value="sync">{t('tasks.upload.modeSync')}</option>
-                      <option value="async">{t('tasks.upload.modeAsync')}</option>
-                    </select>
+                      onChange={value => setUpMode(value as 'sync' | 'async')}
+                      options={[{ value: 'sync', label: t('tasks.upload.modeSync') }, { value: 'async', label: t('tasks.upload.modeAsync') }]}
+                    />
                   </div>
                   <div>
                     <label htmlFor="tasks-field-3" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">

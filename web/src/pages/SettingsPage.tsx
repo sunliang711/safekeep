@@ -1,5 +1,7 @@
-import React, { useEffect, useState } from 'react'
+import { TIME_ZONE_OPTIONS, timezoneOffset } from '../utils/timezones'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Check, CheckCircle2, ChevronDown, ChevronRight, Copy, Eye, EyeOff, Loader2, Mail, Server, SlidersHorizontal, Users, XCircle } from 'lucide-react'
+import { AuditSelect } from '../components/AuditFilters'
 import { AccountsPanel } from '../components/AccountsPanel'
 import { useConfirm, type BeforeNavigateDetail } from '../components/ConfirmDialog'
 import { LoadingState } from '../components/Feedback'
@@ -12,11 +14,6 @@ import type { Admin, NotifyMode, NotifyRules, SMTPConfig, SystemSettings } from 
 
 type SettingsSubTab = 'general' | 'smtp' | 'admins'
 type SizeUnit = 'KB' | 'MB' | 'GB'
-
-const TIMEZONES = Array.from(new Set([
-  'UTC', 'Asia/Singapore',
-  ...((Intl as typeof Intl & { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.('timeZone') || []),
-]))
 
 const SIZE_UNIT_MULTIPLIER: Record<SizeUnit, number> = {
   KB: 1024,
@@ -92,6 +89,10 @@ export const SettingsPage: React.FC<{ admin: Admin; onSignedOut: () => void }> =
   const [subTab, setSubTab] = useState<SettingsSubTab>(isAdmin ? 'general' : 'admins')
   const [loading, setLoading] = useState(true)
   const [settings, setSettings] = useState<SystemSettings | null>(null)
+  const timezoneOptions = useMemo(() => {
+    const now = new Date()
+    return Array.from(new Set([...TIME_ZONE_OPTIONS, settings?.cron_timezone])).filter((value): value is string => !!value).map(value => ({ value, label: value, suffix: timezoneOffset(value, now) }))
+  }, [settings?.cron_timezone])
   const [savedGeneralSnap, setSavedGeneralSnap] = useState('')
   const [savingGeneral, setSavingGeneral] = useState(false)
   const [maxFileSizeField, setMaxFileSizeField] = useState<SizeFieldState>({ amount: '100', unit: 'MB' })
@@ -432,18 +433,16 @@ export const SettingsPage: React.FC<{ admin: Admin; onSignedOut: () => void }> =
                   <form onSubmit={saveSettings} className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
                     <div className="md:col-span-2">
                       <label htmlFor="settings-cron-timezone" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('settings.cronTimezone')}</label>
-                      <input
+                      <AuditSelect
                         id="settings-cron-timezone"
-                        list="settings-timezones"
+                        label={t('settings.cronTimezone')}
+                        variant="form"
+                        searchable
                         required
                         value={settings.cron_timezone}
-                        onChange={(e) => setSettings({ ...settings, cron_timezone: e.target.value })}
-                        placeholder="UTC / Asia/Singapore"
-                        className="w-full px-3 py-1.5 border rounded-lg font-mono text-xs"
+                        onChange={value => setSettings({ ...settings, cron_timezone: value })}
+                        options={timezoneOptions}
                       />
-                      <datalist id="settings-timezones">
-                        {TIMEZONES.map(timezone => <option key={timezone} value={timezone} />)}
-                      </datalist>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{t('settings.cronTimezoneHint')}</p>
                     </div>
                     <div>
@@ -484,21 +483,19 @@ export const SettingsPage: React.FC<{ admin: Admin; onSignedOut: () => void }> =
                           }
                           className="flex-1 min-w-0 px-3 py-1.5 border rounded-lg"
                         />
-                        <select
-                          aria-label={t('settings.maxFileSizeUnitAria')}
+                        <AuditSelect
+                          label={t('settings.maxFileSizeUnitAria')}
                           value={maxFileSizeField.unit}
-                          onChange={(e) =>
+                          onChange={(value) =>
                             updateByteField('max_file_size_bytes', setMaxFileSizeField, {
                               ...maxFileSizeField,
-                              unit: e.target.value as SizeUnit,
+                              unit: value as SizeUnit,
                             })
                           }
-                          className="w-20 px-2 py-1.5 border rounded-lg bg-white dark:bg-slate-900 font-mono text-xs"
-                        >
-                          <option value="KB">KB</option>
-                          <option value="MB">MB</option>
-                          <option value="GB">GB</option>
-                        </select>
+                          className="w-20 shrink-0 font-mono"
+                          variant="form"
+                          options={['KB', 'MB', 'GB'].map(value => ({ value, label: value }))}
+                        />
                       </div>
                       <div className="text-[11px] text-slate-400 mt-1">
                         {t('settings.currentValue', {
@@ -527,21 +524,19 @@ export const SettingsPage: React.FC<{ admin: Admin; onSignedOut: () => void }> =
                           }
                           className="flex-1 min-w-0 px-3 py-1.5 border rounded-lg"
                         />
-                        <select
-                          aria-label={t('settings.dailyLimitUnitAria')}
+                        <AuditSelect
+                          label={t('settings.dailyLimitUnitAria')}
                           value={dailyLimitField.unit}
-                          onChange={(e) =>
+                          onChange={(value) =>
                             updateByteField('daily_traffic_limit_bytes', setDailyLimitField, {
                               ...dailyLimitField,
-                              unit: e.target.value as SizeUnit,
+                              unit: value as SizeUnit,
                             })
                           }
-                          className="w-20 px-2 py-1.5 border rounded-lg bg-white dark:bg-slate-900 font-mono text-xs"
-                        >
-                          <option value="KB">KB</option>
-                          <option value="MB">MB</option>
-                          <option value="GB">GB</option>
-                        </select>
+                          className="w-20 shrink-0 font-mono"
+                          variant="form"
+                          options={['KB', 'MB', 'GB'].map(value => ({ value, label: value }))}
+                        />
                       </div>
                       <div className="text-[11px] text-slate-400 mt-1">
                         {settings.daily_traffic_limit_bytes > 0
@@ -572,21 +567,19 @@ export const SettingsPage: React.FC<{ admin: Admin; onSignedOut: () => void }> =
                           }
                           className="flex-1 min-w-0 px-3 py-1.5 border rounded-lg"
                         />
-                        <select
-                          aria-label={t('settings.maxSpoolUnitAria')}
+                        <AuditSelect
+                          label={t('settings.maxSpoolUnitAria')}
                           value={maxSpoolField.unit}
-                          onChange={(e) =>
+                          onChange={(value) =>
                             updateByteField('max_spool_bytes', setMaxSpoolField, {
                               ...maxSpoolField,
-                              unit: e.target.value as SizeUnit,
+                              unit: value as SizeUnit,
                             })
                           }
-                          className="w-20 px-2 py-1.5 border rounded-lg bg-white dark:bg-slate-900 font-mono text-xs"
-                        >
-                          <option value="KB">KB</option>
-                          <option value="MB">MB</option>
-                          <option value="GB">GB</option>
-                        </select>
+                          className="w-20 shrink-0 font-mono"
+                          variant="form"
+                          options={['KB', 'MB', 'GB'].map(value => ({ value, label: value }))}
+                        />
                       </div>
                       <div className="text-[11px] text-slate-400 mt-1">
                         {settings.max_spool_bytes > 0

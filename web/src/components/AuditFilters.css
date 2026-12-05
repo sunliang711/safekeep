@@ -88,9 +88,31 @@ html.dark .audit-filter-trigger:focus-visible,
   scrollbar-color: var(--audit-border) transparent;
 }
 
-.audit-select-menu { padding: 6px; }
+.audit-select-menu {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 6px;
+}
 
-.audit-filter.audit-filter-form { min-width: 0; }
+.audit-select-options { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.audit-select-search { position: relative; flex-shrink: 0; margin-bottom: 6px; }
+.audit-select-search > svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--audit-muted); pointer-events: none; }
+.audit-select-search > input {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px 0 32px;
+  border: 1px solid var(--audit-border);
+  border-radius: 8px;
+  background: var(--audit-hover);
+  color: var(--audit-text);
+  font-size: 13px;
+}
+.audit-select-search > input::placeholder { color: var(--audit-muted); }
+.audit-select-empty { padding: 18px 10px; color: var(--audit-muted); text-align: center; }
+.audit-select-validation { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+.audit-filter.audit-filter-form { position: relative; flex: none; min-width: 0; }
 .audit-filter-form .audit-filter-trigger { height: 36px; border-radius: 8px; }
 .audit-filter-form .audit-filter-trigger:disabled { cursor: not-allowed; opacity: .65; background: var(--audit-hover); border-color: var(--audit-border); }
 .modal-container > .audit-select-form-menu { padding: 6px; }
@@ -121,6 +143,9 @@ html.dark .audit-filter-trigger:focus-visible,
 }
 
 .audit-select-option > svg { flex-shrink: 0; }
+.audit-select-option > span:first-child { flex: 1; min-width: 0; }
+.audit-select-suffix { flex-shrink: 0; margin-left: auto; color: var(--audit-muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.audit-select-option > .audit-select-check { flex: 0 0 15px; width: 15px; }
 .audit-select-option[data-active='true'] { background: var(--audit-hover); }
 
 .audit-select-option[aria-selected='true'] {
@@ -211,4 +236,5 @@ html.dark .audit-filter-panel :focus-visible { outline: 2px solid #818cf8; outli
   .audit-filter-wide,
   .audit-filter-date { flex-basis: 100%; }
   .audit-date-time input { font-size: 16px; }
+  .audit-select-search > input { font-size: 16px; }
 }

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { Loader2, Plus, RefreshCw } from 'lucide-react'
 import { api, formatTime } from '../api'
 import { useI18n } from '../contexts/I18nContext'
+import { AuditSelect } from './AuditFilters'
 import { useConfirm } from './ConfirmDialog'
 import { LoadingState } from './Feedback'
 import { Modal } from './Modal'
@@ -221,7 +222,7 @@ export const AccountsPanel: React.FC<{ admin: Admin; onSignedOut: () => void }> 
             <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">{actionTitle}{action.target && ` · ${action.target.username}`}</h3>
             {action.kind === 'create' && <>
               <label className="block text-xs text-slate-500 dark:text-slate-400">{t('auth.username')}<input required minLength={3} autoComplete="off" value={username} onChange={e => setUsername(e.target.value)} className={`${inputClass} mt-1`} /></label>
-              <label className="block text-xs text-slate-500 dark:text-slate-400">{t('accounts.role')}<select value={role} onChange={e => setRole(e.target.value as Admin['role'])} className={`${inputClass} mt-1`}><option value="viewer">{t('accounts.viewer')}</option><option value="admin">{t('accounts.admin')}</option></select></label>
+              <label className="block text-xs text-slate-500 dark:text-slate-400">{t('accounts.role')}<AuditSelect label={t('accounts.role')} variant="form" value={role} onChange={value => setRole(value as Admin['role'])} options={[{ value: 'viewer', label: t('accounts.viewer') }, { value: 'admin', label: t('accounts.admin') }]} className="mt-1" /></label>
             </>}
             {(action.kind === 'create' || action.kind === 'reset') && <label className="block text-xs text-slate-500 dark:text-slate-400">{t('settings.newPwdGe8')}<input type="password" required minLength={8} maxLength={72} autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} className={`${inputClass} mt-1`} /></label>}
             {action.kind === 'role' && <p className="text-sm text-slate-500 dark:text-slate-400">{t('accounts.roleConfirm', { role: action.target?.role === 'admin' ? t('accounts.viewer') : t('accounts.admin') })}</p>}

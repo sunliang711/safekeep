@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Download, ShieldAlert, Upload } from 'lucide-react'
 import { api, formatTime } from '../api'
+import { AuditSelect } from '../components/AuditFilters'
 import { useToast } from '../components/Toast'
 import { useConfirm } from '../components/ConfirmDialog'
 import { useI18n } from '../contexts/I18nContext'
@@ -210,30 +211,28 @@ export const MigrationPage: React.FC = () => {
                 <label htmlFor="migration-field-4" className="block text-slate-600 dark:text-slate-300 mb-1">
                   {t('migration.importModeLabel')}
                 </label>
-                <select
+                <AuditSelect
                   id="migration-field-4"
+                  label={t('migration.importModeLabel')}
+                  variant="form"
                   value={impMode}
-                  onChange={(e) => setImpMode(e.target.value as any)}
-                  className="w-full px-2.5 py-1.5 border rounded-lg bg-white dark:bg-slate-900"
-                >
-                  <option value="merge">{t('migration.importModeMerge')}</option>
-                  <option value="replace">{t('migration.importModeReplace')}</option>
-                </select>
+                  onChange={value => setImpMode(value as 'merge' | 'replace')}
+                  options={[{ value: 'merge', label: t('migration.importModeMerge') }, { value: 'replace', label: t('migration.importModeReplace') }]}
+                />
               </div>
               {impMode === 'merge' && (
                 <div>
                   <label htmlFor="migration-field-5" className="block text-slate-600 dark:text-slate-300 mb-1">
                     {t('migration.importConflictLabel')}
                   </label>
-                  <select
+                  <AuditSelect
                     id="migration-field-5"
+                    label={t('migration.importConflictLabel')}
+                    variant="form"
                     value={impConflict}
-                    onChange={(e) => setImpConflict(e.target.value as any)}
-                    className="w-full px-2.5 py-1.5 border rounded-lg bg-white dark:bg-slate-900"
-                  >
-                    <option value="skip">{t('migration.importConflictSkip')}</option>
-                    <option value="overwrite">{t('migration.importConflictOverwrite')}</option>
-                  </select>
+                    onChange={value => setImpConflict(value as 'skip' | 'overwrite')}
+                    options={[{ value: 'skip', label: t('migration.importConflictSkip') }, { value: 'overwrite', label: t('migration.importConflictOverwrite') }]}
+                  />
                 </div>
               )}
             </div>

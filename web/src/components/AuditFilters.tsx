@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3 } from 'lucide-react'
+import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, Search } from 'lucide-react'
 import { useI18n } from '../contexts/I18nContext'
 import './AuditFilters.css'
 
@@ -8,6 +8,7 @@ interface FilterOption {
   value: string
   label: string
   group?: string
+  suffix?: string
 }
 
 function useFilterPopover(width: number, maximumHeight = 400) {
@@ -66,7 +67,7 @@ function useFilterPopover(width: number, maximumHeight = 400) {
   return { open, setOpen, trigger, panel, position, close }
 }
 
-export function AuditSelect({ id: triggerId, label, value, options, onChange, wide = false, variant = 'filter', disabled = false }: {
+export function AuditSelect({ id: triggerId, label, value, options, onChange, wide = false, variant = 'filter', disabled = false, searchable, required = false, className = '' }: {
   id?: string
   label: string
   value: string
@@ -75,61 +76,118 @@ export function AuditSelect({ id: triggerId, label, value, options, onChange, wi
   wide?: boolean
   variant?: 'filter' | 'form'
   disabled?: boolean
+  searchable?: boolean
+  required?: boolean
+  className?: string
 }) {
+  const { t } = useI18n()
   const id = useId()
   const popover = useFilterPopover(wide ? 300 : 180)
   const formField = variant === 'form'
   const expanded = popover.open && !disabled
   const [active, setActive] = useState(0)
+  const [query, setQuery] = useState('')
+  const searchInput = useRef<HTMLInputElement>(null)
+  const optionList = useRef<HTMLDivElement>(null)
   const search = useRef({ text: '', at: 0 })
+  const showSearch = searchable ?? options.length >= 10
+  const normalizedQuery = query.trim().toLocaleLowerCase()
+  const filtered = showSearch && normalizedQuery ? options.filter(option =>
+    [option.label, option.value, option.group, option.suffix].some(text => text?.toLocaleLowerCase().includes(normalizedQuery))
+  ) : options
+  const activeIndex = Math.min(active, filtered.length - 1)
   const selected = options.findIndex((option) => option.value === value)
   const open = () => {
+    setQuery('')
     setActive(Math.max(0, selected))
     popover.setOpen(true)
   }
   const choose = (index: number) => {
-    onChange(options[index].value)
+    if (!filtered[index]) return
+    onChange(filtered[index].value)
     popover.close(true)
   }
 
   useEffect(() => {
-    if (expanded) document.getElementById(`${id}-${active}`)?.scrollIntoView({ block: 'nearest' })
-  }, [active, expanded, id])
+    if (!expanded || !showSearch) return
+    // 浮层完成定位并变为可见后，再将焦点交给搜索框。
+    const frame = requestAnimationFrame(() => searchInput.current?.focus({ preventScroll: true }))
+    return () => cancelAnimationFrame(frame)
+  }, [expanded, showSearch])
+
+  useEffect(() => {
+    if (!expanded) return
+    const option = document.getElementById(`${id}-${activeIndex}`)
+    const list = optionList.current
+    // 仅滚动选项列表，避免长时区列表带动页面或弹窗滚动。
+    if (option && list) {
+      const rect = option.getBoundingClientRect()
+      const bounds = list.getBoundingClientRect()
+      if (rect.top < bounds.top) list.scrollTop -= bounds.top - rect.top
+      else if (rect.bottom > bounds.bottom) list.scrollTop += rect.bottom - bounds.bottom
+    }
+  }, [activeIndex, expanded, id, query])
 
   useEffect(() => {
     if (disabled) popover.setOpen(false)
   }, [disabled, popover.setOpen])
 
   const onKeyDown = (event: React.KeyboardEvent) => {
-    if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+    if (event.nativeEvent.isComposing) return
+    const inSearch = event.target === searchInput.current
+    if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) && (!inSearch || !['Home', 'End'].includes(event.key))) {
       event.preventDefault()
-      if (!popover.open) open()
-      else setActive((current) => event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1 : (current + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length)
-    } else if (event.key === 'Enter' || event.key === ' ') {
+      if (!expanded) open()
+      else if (filtered.length) setActive(event.key === 'Home' ? 0 : event.key === 'End' ? filtered.length - 1 : (activeIndex + (event.key === 'ArrowDown' ? 1 : -1) + filtered.length) % filtered.length)
+    } else if (event.key === 'Enter' || (event.key === ' ' && !inSearch)) {
       event.preventDefault()
-      if (popover.open) choose(active)
+      if (expanded) choose(activeIndex)
       else open()
     } else if (event.key === 'Escape' && expanded) {
       event.preventDefault()
       event.stopPropagation()
       popover.close(true)
     } else if (event.key === 'Tab') {
-      popover.close()
-    } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      if (inSearch) {
+        // 搜索框位于 Portal 中，Tab 按触发按钮在表单中的位置继续移动。
+        event.preventDefault()
+        const controls = Array.from(document.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex="0"]')).filter(element => element.tabIndex >= 0 && element.getClientRects().length > 0 && !element.closest('[inert]') && !popover.panel.current?.contains(element))
+        const index = controls.indexOf(popover.trigger.current!)
+        popover.close(true)
+        if (!event.shiftKey) {
+          const modal = popover.trigger.current?.closest('.modal-container, .drawer-panel')
+          const next = controls[index + 1]
+          if (modal && (!next || !modal.contains(next))) controls.find(element => modal.contains(element))?.focus()
+          else next?.focus()
+        }
+      } else popover.close()
+    } else if (!inSearch && event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
       // 保留原生选择器的键盘前缀定位能力，便于访问较长的动作列表。
       search.current.text = (Date.now() - search.current.at < 700 ? search.current.text : '') + event.key.toLocaleLowerCase()
       search.current.at = Date.now()
-      const index = options.findIndex((option) => option.label.toLocaleLowerCase().startsWith(search.current.text))
-      if (index >= 0) {
+      if (showSearch) {
         event.preventDefault()
-        popover.setOpen(true)
-        setActive(index)
+        open()
+        setQuery(search.current.text)
+        setActive(0)
+      } else {
+        const index = options.findIndex((option) => option.label.toLocaleLowerCase().startsWith(search.current.text))
+        if (index >= 0) {
+          event.preventDefault()
+          popover.setOpen(true)
+          setActive(index)
+        }
       }
     }
   }
 
   return (
-    <div className={`audit-filter ${wide ? 'audit-filter-wide' : ''} ${formField ? 'audit-filter-form' : ''}`}>
+    <div className={`audit-filter ${wide ? 'audit-filter-wide' : ''} ${formField ? 'audit-filter-form' : ''} ${className}`}>
+      {required && <input className="audit-select-validation" tabIndex={-1} aria-hidden="true" required disabled={disabled} value={value} onChange={() => {}} onInvalid={event => {
+        event.preventDefault()
+        popover.trigger.current?.focus()
+        open()
+      }} />}
       <button
         ref={popover.trigger}
         id={triggerId}
@@ -139,30 +197,40 @@ export function AuditSelect({ id: triggerId, label, value, options, onChange, wi
         aria-haspopup="listbox"
         aria-expanded={expanded}
         aria-controls={expanded ? id : undefined}
-        aria-activedescendant={expanded ? `${id}-${active}` : undefined}
+        aria-activedescendant={expanded && !showSearch && activeIndex >= 0 ? `${id}-${activeIndex}` : undefined}
+        aria-required={required || undefined}
         disabled={disabled}
         className="audit-filter-trigger"
         data-filled={!formField && !!value}
-        title={options[selected]?.label}
+        title={options[selected]?.label || value}
         onClick={() => expanded ? popover.close() : open()}
         onKeyDown={onKeyDown}
       >
-        <span>{options[selected]?.label || label}</span>
+        <span>{options[selected]?.label || value || label}</span>
+        {options[selected]?.suffix && <small className="audit-select-suffix">{options[selected].suffix}</small>}
         <ChevronDown aria-hidden="true" size={14} className={expanded ? 'audit-chevron-open' : ''} />
       </button>
       {expanded && createPortal(
-        <div ref={popover.panel} id={id} role="listbox" aria-label={label} className={`audit-filter-panel audit-select-menu${formField ? ' audit-select-form-menu' : ''}`} style={popover.position}>
-          {options.map((option, index) => (
-            <React.Fragment key={option.value}>
-              {option.group && option.group !== options[index - 1]?.group && <div role="presentation" className="audit-select-group">{option.group}</div>}
-              <div id={`${id}-${index}`} role="option" aria-selected={value === option.value} className="audit-select-option" data-active={active === index} onMouseMove={() => setActive(index)} onMouseDown={(event) => event.preventDefault()} onClick={() => choose(index)}>
-                <span>{option.label}</span>
-                {value === option.value && <Check aria-hidden="true" size={15} />}
-              </div>
-            </React.Fragment>
-          ))}
+        <div ref={popover.panel} className={`audit-filter-panel audit-select-menu${formField ? ' audit-select-form-menu' : ''}`} style={popover.position} onKeyDown={onKeyDown}>
+          {showSearch && <div className="audit-select-search">
+            <Search aria-hidden="true" size={14} />
+            <input ref={searchInput} role="combobox" aria-label={t('common.searchOptions', { label })} aria-expanded="true" aria-autocomplete="list" aria-controls={id} aria-activedescendant={activeIndex >= 0 ? `${id}-${activeIndex}` : undefined} placeholder={t('common.searchOptionsPlaceholder')} value={query} onChange={event => { setQuery(event.target.value); setActive(0) }} />
+          </div>}
+          <div ref={optionList} id={id} role="listbox" aria-label={label} className="audit-select-options">
+            {filtered.map((option, index) => (
+              <React.Fragment key={option.value}>
+                {option.group && option.group !== filtered[index - 1]?.group && <div role="presentation" className="audit-select-group">{option.group}</div>}
+                <div id={`${id}-${index}`} role="option" aria-selected={value === option.value} className="audit-select-option" data-active={activeIndex === index} onMouseMove={() => setActive(index)} onMouseDown={(event) => event.preventDefault()} onClick={() => choose(index)}>
+                  <span>{option.label}</span>
+                  {option.suffix && <small className="audit-select-suffix">{option.suffix}</small>}
+                  {option.suffix ? <span className="audit-select-check">{value === option.value && <Check aria-hidden="true" size={15} />}</span> : value === option.value && <Check aria-hidden="true" size={15} />}
+                </div>
+              </React.Fragment>
+            ))}
+          </div>
+          {!filtered.length && <div role="status" className="audit-select-empty">{t('common.noMatchingOptions')}</div>}
         </div>,
-        popover.trigger.current?.closest('.modal-container') ?? document.body
+        popover.trigger.current?.closest('.modal-container, .drawer-panel') ?? document.body
       )}
     </div>
   )

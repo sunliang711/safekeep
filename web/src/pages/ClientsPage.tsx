@@ -1,6 +1,7 @@
 import { useReadOnly } from '../contexts/PermissionContext'
 import React, { useEffect, useState } from 'react'
 import { Check, ChevronDown, ChevronRight, Copy, Eye, KeyRound, Plus, RefreshCw, Terminal, Trash2 } from 'lucide-react'
+import { AuditSelect } from '../components/AuditFilters'
 import { EmptyState, LoadingState } from '../components/Feedback'
 import { Modal } from '../components/Modal'
 import { useConfirm } from '../components/ConfirmDialog'
@@ -491,10 +492,14 @@ export const ClientsPage: React.FC = () => {
                 </div>
                 <div>
                   <label htmlFor="clients-field-2" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('clients.fieldMode')}</label>
-                  <select id="clients-field-2" value={form.default_mode} onChange={(e) => setForm({ ...form, default_mode: e.target.value as any })} className="w-full px-3 py-1.5 border rounded-lg bg-white dark:bg-slate-900">
-                    <option value="async">{t('clients.modeAsync')}</option>
-                    <option value="sync">{t('clients.modeSync')}</option>
-                  </select>
+                  <AuditSelect
+                    id="clients-field-2"
+                    label={t('clients.fieldMode')}
+                    variant="form"
+                    value={form.default_mode}
+                    onChange={value => setForm({ ...form, default_mode: value as 'sync' | 'async' })}
+                    options={[{ value: 'async', label: t('clients.modeAsync') }, { value: 'sync', label: t('clients.modeSync') }]}
+                  />
                 </div>
                 <div>
                   <label htmlFor="clients-field-3" className="block text-xs text-slate-600 dark:text-slate-300 mb-1">{t('clients.fieldPathPrefix')}</label>

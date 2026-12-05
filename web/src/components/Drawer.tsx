@@ -52,11 +52,15 @@ export function Drawer({
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isTopDialog(root.current)) return
       if (event.key === 'Escape' && !blocked.current) {
+        // 展开的下拉菜单先处理 Escape，保留抽屉中的编辑内容。
+        if (event.target instanceof Element && event.target.closest('[role="combobox"][aria-expanded="true"]')) return
         event.preventDefault()
         event.stopPropagation()
         close.current()
       }
       if (event.key === 'Tab') {
+        // 搜索下拉自行将 Tab 接回抽屉中的表单顺序。
+        if (event.target instanceof Element && event.target.closest('.audit-select-search')) return
         const elements = focusable()
         const first = elements[0]
         const last = elements[elements.length - 1]
